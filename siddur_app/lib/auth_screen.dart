@@ -70,6 +70,9 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         await FirebaseAnalytics.instance.logSignUp(signUpMethod: 'email');
       }
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
     } on FirebaseAuthException catch (e) {
       setState(() {
         _errorMessage = _getHebrewErrorMessage(e.code);
@@ -91,6 +94,11 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFFBF8F3),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFFBF8F3),
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Color(0xFF4A3B32)),
+      ),
       body: Directionality(
         textDirection: TextDirection.rtl,
         child: SafeArea(

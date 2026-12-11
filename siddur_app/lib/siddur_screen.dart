@@ -1,19 +1,41 @@
-import 'dart:typed_data';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdfx/pdfx.dart';
-import 'prayer_engine.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
 import 'pdf_manager.dart';
+import 'pdf_page_tile.dart';
+import 'prayer_engine.dart';
+import 'tehillim_screen.dart';
+import 'tzedakah_dialog.dart';
 
 class SiddurScreen extends StatefulWidget {
   final bool isInIsrael;
   final DateTime? simulatedDate;
-  final bool isBirchotHashacharOnly; // דגל למצב ברכות השחר בלבד
+  final bool isBirchotHashacharOnly;
+  final bool isContinuousScroll;
+  final bool isMincha;
+  final bool isDevMode;
+  final List<PrayerPage>? customPlaylist;
+  final String? customTitle;
+  final int initialPage;
+  final String? bookmarkKey;
 
   const SiddurScreen({
-    super.key, 
-    this.isInIsrael = true, 
+    super.key,
+    this.isInIsrael = true,
     this.simulatedDate,
     this.isBirchotHashacharOnly = false,
+    this.isContinuousScroll = true,
+    this.isMincha = false,
+    this.isDevMode = false,
+    this.customPlaylist,
+    this.customTitle,
+    this.initialPage = 0,
+    this.bookmarkKey,
   });
 
   @override
@@ -21,326 +43,739 @@ class SiddurScreen extends StatefulWidget {
 }
 
 class _SiddurScreenState extends State<SiddurScreen> {
-  List<PrayerPage> playlist = [];
-  final Map<String, PdfDocument> _loadedDocuments = {};
-  final Map<String, Uint8List> _imageCache = {};
-  bool isLoading = true;
-  bool isDevMode = false; // מצב מפתח כבוי כברירת מחדל
-  final PageController pageController = PageController();
+  static const Color _primaryColor = Color(0xFF1A237E);
+  static const Color _goldColor = Color(0xFFC5A059);
 
-  double downloadProgress = 0.0;
-  String currentDownloadingFile = "";
-  bool isDownloading = false;
+  late List<PrayerPage> _playlist;
+  late final ValueNotifier<int> _pageNotifier;
+  bool _isLoading = true;
+  double _downloadProgress = 0.0;
+  String? _loadingStatus;
+  String? _errorMsg;
+  bool _keepAwake = true;
+  int? _resumeCandidateIndex;
+
+  late PageController _pageController;
+  late ScrollController _scrollController;
+  double _itemExtent = 600.0;
+
+  final Map<String, PdfDocument> _openDocuments = {};
+  final Map<String, Future<PdfDocument>> _openingFutures = {};
+  final Map<String, Uint8List> _pageCache = {};
+  final Map<String, Future<Uint8List?>> _pendingRenders = {};
+  final List<String> _lruKeys = [];
+  static const int _maxCacheSize = 24;
 
   @override
   void initState() {
     super.initState();
-    _initSiddur();
-    
-    if (!widget.isBirchotHashacharOnly) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkLoadingAndShowShortcuts();
+    _playlist = _buildPlaylist();
+    final initial = _playlist.isEmpty ? 0 : widget.initialPage.clamp(0, _playlist.length - 1);
+    _pageNotifier = ValueNotifier<int>(initial);
+    _pageController = PageController(initialPage: initial);
+    _scrollController = ScrollController()..addListener(_onScrollChanged);
+    _initSession();
+  }
+
+  List<PrayerPage> _buildPlaylist() {
+    if (widget.customPlaylist != null && widget.customPlaylist!.isNotEmpty) {
+      return widget.customPlaylist!;
+    }
+    if (widget.isBirchotHashacharOnly) {
+      return PrayerEngine.generateBirchotHashacharPlaylist();
+    }
+    if (widget.isMincha) {
+      return PrayerEngine.generateMinchaPlaylist(
+        isInIsrael: widget.isInIsrael,
+        simulatedDate: widget.simulatedDate,
+      );
+    }
+    return PrayerEngine.generateShacharitPlaylist(
+      isInIsrael: widget.isInIsrael,
+      simulatedDate: widget.simulatedDate,
+    );
+  }
+
+  Future<void> _initSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    _keepAwake = prefs.getBool('keepScreenAwake') ?? true;
+    if (_keepAwake) {
+      try {
+        await WakelockPlus.enable();
+      } catch (_) {}
+    }
+
+    // בדיקת סימניה מהיום אם לא סופק initialPage מפורש
+    if (widget.bookmarkKey != null && widget.initialPage == 0) {
+      final today = _todayStamp();
+      final savedDay = prefs.getString('${widget.bookmarkKey}_day');
+      final savedIdx = prefs.getInt('${widget.bookmarkKey}_idx');
+      if (savedDay == today && savedIdx != null && savedIdx > 1 && savedIdx < _playlist.length) {
+        _resumeCandidateIndex = savedIdx;
+      }
+    }
+
+    // פתיחת המסמך הראשון בלבד לפני הצגת המסך כדי שייפתח מיידית!
+    try {
+      if (_playlist.isNotEmpty) {
+        final firstAsset = _playlist[_pageNotifier.value].pdfAssetPath;
+        if (mounted) {
+          setState(() {
+            _loadingStatus = 'טוען: ${PdfManager.getFileTitle(firstAsset.split('/').last)}';
+          });
+        }
+        await _ensureDocumentOpen(firstAsset);
+      }
+
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      // חימום שאר המסמכים המצורפים ברקע בלי לעכב את עמוד א'
+      final uniqueAssets = _playlist.map((p) => p.pdfAssetPath).toSet();
+      unawaited(_warmUpDocuments(uniqueAssets));
+
+      if (_pageNotifier.value > 0) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _jumpToIndex(_pageNotifier.value, animate: false),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMsg = 'שגיאה בטעינת קבצי התפילה.\nבדוק את החיבור לרשת להשלמת קבצים חסרים:\n$e';
+        _isLoading = false;
       });
     }
   }
 
-  void _checkLoadingAndShowShortcuts() {
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        if (!isLoading) {
-          _showShortcutsMenu();
-        } else {
-          _checkLoadingAndShowShortcuts();
-        }
-      }
-    });
-  }
-
-  Future<void> _initSiddur() async {
-    try {
-      if (widget.isBirchotHashacharOnly) {
-        playlist = PrayerEngine.generateBirchotHashacharPlaylist();
-      } else {
-        playlist = PrayerEngine.generateShacharitPlaylist(
-          isInIsrael: widget.isInIsrael,
-          simulatedDate: widget.simulatedDate,
-        );
-      }
-      
-      Set<String> uniquePaths = playlist.map((p) => p.pdfAssetPath).toSet();
-      int total = uniquePaths.length;
-      int i = 0;
-      for (String path in uniquePaths) {
-        try {
-          final filename = path.split('/').last;
-          final isDownloaded = await PdfManager.isFileDownloaded(filename);
-          
-          if (isDownloaded) {
-            final localPath = await PdfManager.getPdfPath(filename);
-            _loadedDocuments[path] = await PdfDocument.openFile(localPath);
-            i++;
-            if (mounted) {
-              setState(() {
-                downloadProgress = i / total;
-              });
-            }
-          } else {
-            if (mounted) {
-              setState(() {
-                isDownloading = true;
-                currentDownloadingFile = filename;
-              });
-            }
-            final localPath = await PdfManager.getPdfPath(
-              filename,
-              onProgress: (progress) {
-                if (mounted) {
-                  setState(() {
-                    downloadProgress = (i + progress) / total;
-                  });
-                }
-              },
-            );
-            _loadedDocuments[path] = await PdfDocument.openFile(localPath);
-            i++;
-          }
-        } catch (e) {
-          debugPrint('Error loading PDF ($path): $e');
-        }
-      }
-    } catch (e) {
-      debugPrint('Error initializing Siddur: $e');
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          isDownloading = false;
-        });
+  Future<void> _warmUpDocuments(Set<String> assets) async {
+    for (final asset in assets) {
+      if (!mounted) return;
+      try {
+        await _ensureDocumentOpen(asset);
+      } catch (e) {
+        debugPrint('Warmup PDF skipped ($asset): $e');
       }
     }
+  }
+
+  String _todayStamp() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  Future<void> _saveBookmark(int idx) async {
+    if (widget.bookmarkKey == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('${widget.bookmarkKey}_day', _todayStamp());
+      await prefs.setInt('${widget.bookmarkKey}_idx', idx);
+    } catch (_) {}
+  }
+
+  Future<PdfDocument> _ensureDocumentOpen(String assetPath) async {
+    final cached = _openDocuments[assetPath];
+    if (cached != null) return cached;
+    final inFlight = _openingFutures[assetPath];
+    if (inFlight != null) return inFlight;
+
+    final future = () async {
+      String path = await PdfManager.getPdfPath(
+        assetPath,
+        onProgress: (p) {
+          if (mounted) setState(() => _downloadProgress = p);
+        },
+      );
+      try {
+        final doc = await PdfDocument.openFile(path);
+        _openDocuments[assetPath] = doc;
+        return doc;
+      } catch (_) {
+        path = await PdfManager.forceReExtractOrDownload(
+          assetPath,
+          onProgress: (p) {
+            if (mounted) setState(() => _downloadProgress = p);
+          },
+        );
+        final doc = await PdfDocument.openFile(path);
+        _openDocuments[assetPath] = doc;
+        return doc;
+      }
+    }();
+
+    _openingFutures[assetPath] = future;
+    try {
+      return await future;
+    } finally {
+      _openingFutures.remove(assetPath);
+    }
+  }
+
+  Future<Uint8List?> _renderPage(PrayerPage item) async {
+    final key = '${item.pdfAssetPath}::${item.pageNumber}';
+    if (_pageCache.containsKey(key)) {
+      _lruKeys.remove(key);
+      _lruKeys.add(key);
+      return _pageCache[key];
+    }
+    if (_pendingRenders.containsKey(key)) {
+      return _pendingRenders[key];
+    }
+
+    final future = () async {
+      try {
+        final doc = await _ensureDocumentOpen(item.pdfAssetPath);
+        if (item.pageNumber < 1 || item.pageNumber > doc.pagesCount) {
+          debugPrint('Out-of-range PDF page $key (pagesCount=${doc.pagesCount})');
+          return null;
+        }
+        final page = await doc.getPage(item.pageNumber);
+        final img = await page.render(
+          width: page.width * 2.2,
+          height: page.height * 2.2,
+          format: PdfPageImageFormat.jpeg,
+          backgroundColor: '#FFFFFF',
+          quality: 90,
+        );
+        await page.close();
+        if (img != null) {
+          _pageCache[key] = img.bytes;
+          _lruKeys.add(key);
+          while (_lruKeys.length > _maxCacheSize) {
+            final oldest = _lruKeys.removeAt(0);
+            _pageCache.remove(oldest);
+          }
+          return img.bytes;
+        }
+      } catch (e) {
+        debugPrint('Siddur render error $key: $e');
+      }
+      return null;
+    }();
+
+    _pendingRenders[key] = future;
+    try {
+      return await future;
+    } finally {
+      _pendingRenders.remove(key);
+    }
+  }
+
+  void _onScrollChanged() {
+    if (!widget.isContinuousScroll || !_scrollController.hasClients || _playlist.isEmpty) return;
+    final idx = (_scrollController.offset / _itemExtent).round().clamp(0, _playlist.length - 1);
+    if (idx != _pageNotifier.value) {
+      _pageNotifier.value = idx;
+      _saveBookmark(idx);
+    }
+  }
+
+  void _jumpToIndex(int idx, {bool animate = true}) {
+    if (_playlist.isEmpty) return;
+    final target = idx.clamp(0, _playlist.length - 1);
+    final prev = _pageNotifier.value;
+    _pageNotifier.value = target;
+    if (_resumeCandidateIndex != null) {
+      setState(() => _resumeCandidateIndex = null);
+    }
+    _saveBookmark(target);
+
+    if (widget.isContinuousScroll) {
+      if (_scrollController.hasClients) {
+        final offset = target * _itemExtent;
+        if (animate && (target - prev).abs() <= 2) {
+          _scrollController.animateTo(offset, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+        } else {
+          _scrollController.jumpTo(offset);
+        }
+      }
+    } else if (_pageController.hasClients) {
+      if (animate && (target - prev).abs() <= 2) {
+        _pageController.animateToPage(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      } else {
+        _pageController.jumpToPage(target);
+      }
+    }
+  }
+
+  List<_PlaylistJumpItem> _extractSectionJumps() {
+    final jumps = <_PlaylistJumpItem>[];
+    String? lastTitle;
+    for (int i = 0; i < _playlist.length; i++) {
+      final p = _playlist[i];
+      final label = p.sectionLabel;
+      if (label != null && label.isNotEmpty && label != lastTitle) {
+        jumps.add(_PlaylistJumpItem(title: label, index: i));
+        lastTitle = label;
+      }
+    }
+    return jumps;
+  }
+
+  void _showShortcutsMenu() {
+    final jumps = _extractSectionJumps();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
+        decoration: const BoxDecoration(
+          color: Color(0xFFFCFBF8),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Text(
+                  'ניווט מהיר בתפילה',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _jumpToIndex(0);
+                  },
+                  child: const Text('להתחלה'),
+                ),
+              ],
+            ),
+            const Divider(),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  ...jumps.map((j) {
+                    final curIdx = _pageNotifier.value;
+                    final isCurrent = j.index <= curIdx &&
+                        (jumps.last == j ||
+                            jumps[jumps.indexOf(j) + 1].index > curIdx);
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(
+                        isCurrent ? Icons.play_arrow_rounded : Icons.bookmark_border,
+                        color: isCurrent ? _goldColor : _primaryColor,
+                      ),
+                      title: Text(
+                        j.title,
+                        style: TextStyle(
+                          fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                          color: _primaryColor,
+                        ),
+                      ),
+                      trailing: Text('עמ\' ${j.index + 1}', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _jumpToIndex(j.index);
+                      },
+                    );
+                  }),
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.menu_book, color: _goldColor),
+                    title: const Text('פתח ספר תהילים המלא', style: TextStyle(fontWeight: FontWeight.bold)),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => TehillimScreen(
+                            simulatedDate: widget.simulatedDate,
+                            isContinuousScroll: widget.isContinuousScroll,
+                            isDevMode: widget.isDevMode,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _headerTitle() {
+    if (widget.customTitle != null && widget.customTitle!.isNotEmpty) {
+      return widget.customTitle!;
+    }
+    if (widget.isBirchotHashacharOnly) return 'ברכות השחר';
+    if (widget.isMincha) return 'תפילת מנחה';
+    return 'תפילת שחרית';
   }
 
   @override
   void dispose() {
-    for (var doc in _loadedDocuments.values) {
+    if (_keepAwake) {
+      WakelockPlus.disable().catchError((_) {});
+    }
+    _pageController.dispose();
+    _scrollController.dispose();
+    _pageNotifier.dispose();
+    for (final doc in _openDocuments.values) {
       doc.close();
     }
-    _imageCache.clear();
-    pageController.dispose();
+    _openDocuments.clear();
     super.dispose();
-  }
-
-  Future<Uint8List?> _renderPage(PrayerPage prayerPage) async {
-    final cacheKey = '${prayerPage.pdfAssetPath}_${prayerPage.pageNumber}';
-    
-    // LRU cache hit: move to end of insertion order
-    if (_imageCache.containsKey(cacheKey)) {
-      final bytes = _imageCache.remove(cacheKey)!;
-      _imageCache[cacheKey] = bytes;
-      return bytes;
-    }
-
-    final document = _loadedDocuments[prayerPage.pdfAssetPath];
-    if (document == null) return null;
-
-    try {
-      final page = await document.getPage(prayerPage.pageNumber);
-      final pageImage = await page.render(
-        width: page.width * 2,
-        height: page.height * 2,
-        format: PdfPageImageFormat.png,
-        quality: 100,
-      );
-      await page.close();
-      if (pageImage != null) {
-        // Enforce cache limit of 10 pages
-        if (_imageCache.length >= 10) {
-          _imageCache.remove(_imageCache.keys.first);
-        }
-        _imageCache[cacheKey] = pageImage.bytes;
-        return pageImage.bytes;
-      }
-    } catch (e) {
-      debugPrint('Error rendering page ${prayerPage.pageNumber}: $e');
-    }
-    return null;
-  }
-
-  void _showShortcutsMenu() {
-    final List<Map<String, dynamic>> shortcuts = [
-      {'title': 'טלית ותפילין', 'pdfPage': 6},
-      {'title': 'תפילת השחר', 'pdfPage': 7},
-      {'title': 'קורבנות', 'pdfPage': 14},
-      {'title': 'הודו', 'pdfPage': 22},
-      {'title': 'ויברך דוד', 'pdfPage': 32},
-      {'title': 'ברכו', 'pdfPage': 37},
-      {'title': 'שמונה עשרה', 'pdfPage': 45},
-      {'title': 'אשרי ובא לציון', 'pdfPage': 66},
-      {'title': 'קווה אל ה\'', 'pdfPage': 76},
-      {'title': 'תהילים', 'isTehillim': true},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: const Color(0xFFFBF8F3),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Center(child: Text('קיצורים', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF2E2520)))),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: GridView.builder(
-                shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.2, crossAxisSpacing: 10, mainAxisSpacing: 10),
-                itemCount: shortcuts.length,
-                itemBuilder: (context, index) {
-                  final shortcut = shortcuts[index];
-                  return ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF5EFEB), foregroundColor: const Color(0xFF4A3B32), elevation: 1, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Color(0xFFE6DFD5)))),
-                    onPressed: () {
-                      int targetIndex = -1;
-                      if (shortcut['isTehillim'] == true) {
-                        targetIndex = playlist.indexWhere((p) => p.pdfAssetPath == PrayerEngine.tehillimPdf);
-                      } else {
-                        targetIndex = playlist.indexWhere((p) => p.pdfAssetPath == PrayerEngine.baseShacharitPdf && p.pageNumber == shortcut['pdfPage']);
-                      }
-                      if (targetIndex != -1) {
-                        pageController.jumpToPage(targetIndex);
-                      }
-                      Navigator.pop(context);
-                    },
-                    child: Text(shortcut['title'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), textAlign: TextAlign.center),
-                  );
-                },
-              ),
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFFBF8F3),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(color: Color(0xFF8C6D58)),
-                const SizedBox(height: 30),
-                Text(
-                  "טוען תפילה...",
-                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF4A3B32), fontSize: 18),
-                ),
-                if (isDownloading) ...[
-                  const SizedBox(height: 15),
-                  LinearProgressIndicator(
-                    value: downloadProgress,
-                    color: const Color(0xFF8C6D58),
-                    backgroundColor: const Color(0xFFE6DFD5),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "${(downloadProgress * 100).toInt()}%",
-                    style: const TextStyle(fontSize: 14, color: Colors.grey, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    "טעינה ראשונית בלבד - בפעמים הבאות ייפתח מיידית",
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFAF8F5),
+        appBar: AppBar(
+          backgroundColor: _primaryColor,
+          foregroundColor: Colors.white,
+          title: ValueListenableBuilder<int>(
+            valueListenable: _pageNotifier,
+            builder: (ctx, curIdx, _) {
+              final subtitleLabel = _playlist.isNotEmpty ? _playlist[curIdx].sectionLabel : null;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_headerTitle(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  if (subtitleLabel != null && subtitleLabel.isNotEmpty)
+                    Text(
+                      subtitleLabel,
+                      style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                 ],
-              ],
-            ),
+              );
+            },
           ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              tooltip: 'צדקה קודם / באמצע התפילה',
+              onPressed: () => showTzedakahDialog(context),
+            ),
+            IconButton(
+              icon: const Icon(Icons.list_alt),
+              tooltip: 'ניווט מהיר לקטעים',
+              onPressed: _showShortcutsMenu,
+            ),
+            IconButton(
+              icon: const Icon(Icons.help_outline),
+              tooltip: 'הדרכה קצרה',
+              onPressed: () => _showHelpSheet(context),
+            ),
+          ],
         ),
+        body: _isLoading
+            ? _buildLoading()
+            : _errorMsg != null
+                ? _buildError()
+                : Column(
+                    children: [
+                      if (_resumeCandidateIndex != null)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                          color: _primaryColor.withValues(alpha: 0.08),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.bookmark, size: 17, color: _primaryColor),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'עצרת מוקדם יותר בעמוד ${_resumeCandidateIndex! + 1}',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _primaryColor),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _jumpToIndex(_resumeCandidateIndex!),
+                                child: const Text('קפוץ לשם', style: TextStyle(fontWeight: FontWeight.bold)),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 16),
+                                onPressed: () => setState(() => _resumeCandidateIndex = null),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ValueListenableBuilder<int>(
+                        valueListenable: _pageNotifier,
+                        builder: (ctx, curIdx, _) {
+                          final skipHint = _playlist.isNotEmpty ? _playlist[curIdx].skipInstruction : null;
+                          if (skipHint == null || skipHint.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: _goldColor.withValues(alpha: 0.18),
+                              border: Border(bottom: BorderSide(color: _goldColor.withValues(alpha: 0.4))),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.info_outline, size: 17, color: _primaryColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    skipHint,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _primaryColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                      Expanded(child: _buildReader()),
+                    ],
+                  ),
+        bottomNavigationBar: (!_isLoading && _errorMsg == null && _playlist.isNotEmpty)
+            ? _buildBottomBar(bottomPad)
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildReader() {
+    if (widget.isContinuousScroll) {
+      return LayoutBuilder(
+        builder: (ctx, constraints) {
+          _itemExtent = (constraints.maxWidth * 1.50).clamp(420.0, 1100.0);
+          return ListView.builder(
+            controller: _scrollController,
+            cacheExtent: _itemExtent * 1.5,
+            itemCount: _playlist.length,
+            itemExtent: _itemExtent,
+            itemBuilder: (ctx, idx) => _buildPageWidget(_playlist[idx]),
+          );
+        },
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: GestureDetector(
-          onLongPress: () {
-            setState(() {
-              isDevMode = !isDevMode;
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(isDevMode ? 'מצב מפתח הופעל' : 'מצב מפתח כבוי')),
-            );
-          },
-          child: Text(widget.isBirchotHashacharOnly ? 'ברכות השחר' : 'תפילת שחרית'),
-        ), 
-        centerTitle: true
+    return PageView.builder(
+      controller: _pageController,
+      itemCount: _playlist.length,
+      onPageChanged: (idx) {
+        _pageNotifier.value = idx;
+        _saveBookmark(idx);
+      },
+      itemBuilder: (ctx, idx) => ZoomablePageWrapper(
+        child: _buildPageWidget(_playlist[idx]),
       ),
-      body: GestureDetector(
-        onLongPress: widget.isBirchotHashacharOnly ? null : _showShortcutsMenu,
-        child: PageView.builder(
-          scrollDirection: Axis.vertical,
-          physics: const BouncingScrollPhysics(),
-          itemCount: playlist.length,
-          controller: pageController,
-          itemBuilder: (context, index) {
-            final prayerPage = playlist[index];
-            return FutureBuilder<Uint8List?>(
-              future: _renderPage(prayerPage),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-                if (snapshot.hasError || !snapshot.hasData) return const Center(child: Text('שגיאה בטעינת העמוד'));
-                
-                return Stack(
-                  children: [
-                    // מירכוז אנכי ואופקי מלא
-                    Center(
-                      child: InteractiveViewer(
-                        minScale: 1.0, 
-                        maxScale: 3.0, 
-                        child: Image.memory(
-                          snapshot.data!, 
-                          fit: BoxFit.contain,
-                        )
-                      ),
-                    ),
-                    // מונה עמודים - מוצג רק במצב מפתח
-                    if (isDevMode)
-                      Positioned(
-                        top: 10,
-                        right: 10,
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            'PDF: ${prayerPage.pageNumber} | Index: $index',
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
+    );
+  }
+
+  Widget _buildPageWidget(PrayerPage item) {
+    final key = '${item.pdfAssetPath}::${item.pageNumber}';
+    return PdfPageTile(
+      key: ValueKey(key),
+      cacheKey: key,
+      getCachedBytes: (k) => _pageCache[k],
+      renderPage: () => _renderPage(item),
+      debounce: widget.isContinuousScroll,
+    );
+  }
+
+  Widget _buildBottomBar(double bottomPad) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomPad),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _pageNotifier,
+        builder: (ctx, curIdx, _) => SizedBox(
+          height: 52,
+          child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.chevron_right, color: _primaryColor),
+              tooltip: 'עמוד קודם',
+              onPressed: curIdx > 0 ? () => _jumpToIndex(curIdx - 1) : null,
+            ),
+            Text(
+              '${curIdx + 1} / ${_playlist.length}',
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
+            ),
+            if (_playlist.length > 1)
+              Expanded(
+                child: Slider(
+                  value: curIdx.toDouble(),
+                  min: 0,
+                  max: (_playlist.length - 1).toDouble(),
+                  activeColor: _goldColor,
+                  inactiveColor: Colors.grey.shade300,
+                  onChanged: (v) => _jumpToIndex(v.round(), animate: false),
+                ),
+              )
+            else
+              const Spacer(),
+            IconButton(
+              icon: const Icon(Icons.chevron_left, color: _primaryColor),
+              tooltip: 'עמוד הבא',
+              onPressed: curIdx < _playlist.length - 1 ? () => _jumpToIndex(curIdx + 1) : null,
+            ),
+          ],
+        ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoading() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircularProgressIndicator(color: _primaryColor),
+            const SizedBox(height: 16),
+            Text(
+              _loadingStatus ?? 'מכין את דפי התפילה...',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
+            ),
+            if (_downloadProgress > 0 && _downloadProgress < 1) ...[
+              const SizedBox(height: 12),
+              LinearProgressIndicator(value: _downloadProgress, color: _goldColor),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 52, color: Colors.redAccent),
+            const SizedBox(height: 14),
+            Text(_errorMsg!, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('נסה שוב'),
+              style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
+              onPressed: () {
+                setState(() {
+                  _isLoading = true;
+                  _errorMsg = null;
+                  _downloadProgress = 0;
+                });
+                _initSession();
               },
-            );
-          },
+            ),
+          ],
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: widget.isBirchotHashacharOnly ? null : Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16.0),
-        child: FloatingActionButton.extended(
-          onPressed: _showShortcutsMenu,
-          backgroundColor: const Color(0xFFEFE9E1).withValues(alpha: 0.9),
-          elevation: 4,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30), side: const BorderSide(color: Color(0xFF8C6D58), width: 1.5)),
-          label: const Text("יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד", style: TextStyle(color: Color(0xFF4A3B32), fontWeight: FontWeight.bold, fontSize: 14), textAlign: TextAlign.center),
+    );
+  }
+
+  void _showHelpSheet(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => const HelpOverlay(),
+    );
+  }
+}
+
+class _PlaylistJumpItem {
+  final String title;
+  final int index;
+  const _PlaylistJumpItem({required this.title, required this.index});
+}
+
+class ZoomablePageWrapper extends StatefulWidget {
+  final Widget child;
+  const ZoomablePageWrapper({super.key, required this.child});
+
+  @override
+  State<ZoomablePageWrapper> createState() => _ZoomablePageWrapperState();
+}
+
+class _ZoomablePageWrapperState extends State<ZoomablePageWrapper> {
+  final TransformationController _controller = TransformationController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InteractiveViewer(
+      transformationController: _controller,
+      minScale: 1.0,
+      maxScale: 4.0,
+      child: widget.child,
+    );
+  }
+}
+
+class HelpOverlay extends StatelessWidget {
+  const HelpOverlay({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        backgroundColor: const Color(0xFFFCFBF8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'התמצאות בסידור החכם',
+          style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1A237E)),
         ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('• הסידור מתאים את עצמו אוטומטית לתאריך: ימי שני וחמישי, תחנון או ללא תחנון, ראש חודש, חנוכה, פורים, חוה"מ ותעניות.'),
+            SizedBox(height: 8),
+            Text('• פס הזהב העליון מתריע מראש בכל מקום שיש לדלג או להוסיף ("יעלה ויבוא", "על הנסים", השלמות ועוד).'),
+            SizedBox(height: 8),
+            Text('• ניתן לקפוץ לכל קטע בלחיצה על כפתור הרשימה בסרגל העליון, ולהפריש פרוטה לצדקה קודם התפילה.'),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A237E),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('הבנתי'),
+          ),
+        ],
       ),
     );
   }

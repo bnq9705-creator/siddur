@@ -1,18 +1,142 @@
 {
-  "manifest_version": 1,
+  "manifest_version": 2,
   "min_version": 1,
   "is_app_disabled": false,
   "disable_message": "גרסה זו אינה נתמכת עוד. אנא הורד את הגרסה הרשמית והמעודכנת של הסידור מחנות האפליקציות.",
   "store_url": "https://play.google.com/store/apps/details?id=com.mendyn.siddur.siddur_app_online",
+  "store_url_android": "https://play.google.com/store/apps/details?id=com.mendyn.siddur.siddur_app_online",
+  "store_url_ios": "",
+  "wedding_banner": {
+    "enabled": true,
+    "badge": "תשורה לכבוד החתונה",
+    "title": "מנחם מענדל ורבקה נמירובסקי",
+    "subtitle": "י״ט טבת תשפ״ז • בניין עדי עד!",
+    "details": "סידור זה מוגש כתשורה באהבה ובהוקרה לכלל האורחים והמשפחה לכבוד נישואי מנחם מענדל ורבקה שיחיו.\n\nלעילוי נשמת יקירינו ולהצלחת כלל ישראל — יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד."
+  },
+  "dedication": {
+    "enabled": true,
+    "title": "הקדשה וזכות התפילה בסידור",
+    "subtitle": "לעילוי נשמת, לרפואה שלימה, להצלחה או להוספת הקדשות",
+    "body": "ניתן להקדיש דפים מהסידור, פרקי תהילים או שיעורי תניא לעילוי נשמת יקיריכם, לרפואה שלימה או להצלחה.\n\nהקדשות ותוכן האפליקציה מתעדכנים מרחוק באופן שוטף ללא צורך בעדכון מהחנות.",
+    "contact_email": "kokiyechi@gmail.com",
+    "email_subject": "הקדשה או פנייה - סידור תהלת ה׳",
+    "whatsapp_url": ""
+  },
+  "tzedakah": {
+    "enabled": true,
+    "title": "צדקה קודם התפילה",
+    "subtitle": "מנהג חסידי לתת פרוטה לצדקה לפני תפילת שחרית וכן קודם אמירת ויברך דוד",
+    "donate_url": "",
+    "donate_label": "תרומה מקוונת לצדקה"
+  },
   "files": {
-    "02_shacharit_chol.pdf": { "version": 1, "size_bytes": 13477181, "title": "שחרית לחול" },
-    "03_mincha_chol.pdf": { "version": 1, "size_bytes": 1680847, "title": "מנחה לחול" },
-    "04_arvit_chol.pdf": { "version": 1, "size_bytes": 2079834, "title": "ערבית לחול" },
-    "05_kriat_shema_mita.pdf": { "version": 1, "size_bytes": 1101005, "title": "קריאת שמע על המיטה" },
-    "birkat_amazon.pdf": { "version": 1, "size_bytes": 1122663, "title": "ברכת המזון" },
-    "rosh_chodesh.pdf": { "version": 1, "size_bytes": 693483, "title": "ראש חודש" },
-    "special_readings.pdf": { "version": 1, "size_bytes": 6785921, "title": "קריאות מיוחדות" },
-    "tehillim.pdf": { "version": 1, "size_bytes": 19525873, "title": "תהילים" },
-    "torah_readings.pdf": { "version": 1, "size_bytes": 5072797, "title": "קריאת התורה" }
+    "02_shacharit_chol.pdf": {
+      "version": 1,
+      "size_bytes": 13477181,
+      "title": "ברכות השחר ושחרית לחול",
+      "bundled": true
+    },
+    "03_mincha_chol.pdf": {
+      "version": 1,
+      "size_bytes": 1680847,
+      "title": "מנחה לחול",
+      "bundled": true
+    },
+    "04_arvit_chol.pdf": {
+      "version": 1,
+      "size_bytes": 2079834,
+      "title": "ערבית לחול",
+      "bundled": true
+    },
+    "05_kriat_shema_mita.pdf": {
+      "version": 1,
+      "size_bytes": 1101005,
+      "title": "קריאת שמע על המיטה",
+      "bundled": true
+    },
+    "birchot_hanehenin.pdf": {
+      "version": 1,
+      "size_bytes": 8126587,
+      "title": "נטילת ידיים לסעודה וברכת הנהנין",
+      "bundled": true
+    },
+    "birkat_amazon.pdf": {
+      "version": 1,
+      "size_bytes": 1122663,
+      "title": "ברכת המזון, מעין שלוש ובורא נפשות",
+      "bundled": true
+    },
+    "chanukah_purim_omer.pdf": {
+      "version": 1,
+      "size_bytes": 1467859,
+      "title": "הדלקת נרות חנוכה, מגילה וספירת העומר",
+      "bundled": true
+    },
+    "haggadah.pdf": {
+      "version": 1,
+      "size_bytes": 4861558,
+      "title": "הגדה של פסח",
+      "bundled": true
+    },
+    "hoshanot.pdf": {
+      "version": 1,
+      "size_bytes": 2216359,
+      "title": "סדר הושענות והושענא רבה",
+      "bundled": true
+    },
+    "kiddush_levana.pdf": {
+      "version": 1,
+      "size_bytes": 589940,
+      "title": "קידוש לבנה",
+      "bundled": true
+    },
+    "musaf_chol_hamoed.pdf": {
+      "version": 1,
+      "size_bytes": 1985669,
+      "title": "מוסף לחול המועד (שלש רגלים)",
+      "bundled": true
+    },
+    "rosh_chodesh.pdf": {
+      "version": 1,
+      "size_bytes": 693483,
+      "title": "הלל ומוסף לראש חודש",
+      "bundled": true
+    },
+    "sheva_brachot.pdf": {
+      "version": 1,
+      "size_bytes": 168961,
+      "title": "ברכת אירוסין ונשואין (שבע ברכות)",
+      "bundled": true
+    },
+    "special_readings.pdf": {
+      "version": 1,
+      "size_bytes": 6785921,
+      "title": "קריאות התורה למועדים ותעניות",
+      "bundled": true
+    },
+    "tanya.pdf": {
+      "version": 1,
+      "size_bytes": 20526156,
+      "title": "ספר התניא — לקוטי אמרים",
+      "bundled": true
+    },
+    "tehillim.pdf": {
+      "version": 1,
+      "size_bytes": 19525873,
+      "title": "ספר תהילים המלא",
+      "bundled": true
+    },
+    "torah_readings.pdf": {
+      "version": 1,
+      "size_bytes": 5072797,
+      "title": "קריאת התורה לשני וחמישי",
+      "bundled": true
+    },
+    "yahrzeit_ashkava.pdf": {
+      "version": 1,
+      "size_bytes": 1530440,
+      "title": "סדר לימוד לאבל ויארצייט / אל מלא רחמים",
+      "bundled": true
+    }
   }
 }

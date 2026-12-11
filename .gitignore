@@ -4,3 +4,9 @@ siddur_compressed_source.pdf
 siddur.pdf
 .DS_Store
 build/
+
+# Secrets & Signing
+*.jks
+*.keystore
+**/key.properties
+upload-keystore.jks

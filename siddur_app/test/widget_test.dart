@@ -1,30 +1,33 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:siddur_app/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('SiddurHomePage renders wedding souvenir, prayers, and study tools without login gate',
+      (WidgetTester tester) async {
+    isFirebaseAvailable = false;
+
     await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('סידור תהלת ה׳'), findsOneWidget);
+    expect(find.text('מנחם מענדל ורבקה נמירובסקי'), findsOneWidget);
+    expect(find.text('שחרית'), findsOneWidget);
+    expect(find.text('מנחה'), findsOneWidget);
+    expect(find.text('ערבית'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('תניא יומי'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('תניא יומי'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('מפתח הסידור המלא'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('מפתח הסידור המלא'), findsOneWidget);
   });
 }

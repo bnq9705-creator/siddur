@@ -1,17 +1,59 @@
-# siddur_app
+# סידור תהלת ה׳ — חב״ד (נוסח האר״י ז״ל)
 
-A new Flutter project.
+תשורה לכבוד חתונת **מנחם מענדל ורבקה נמירובסקי • י״ט טבת תשפ״ז** 💍📜
 
-## Getting Started
+אפליקציית סידור כשר ומלא לימי חול ומועדים שמשתמשים בהם בטלפון (ללא חלקי שבת ויו״ט), הבנויה ב-Flutter עבור iOS ו-Android.
 
-This project is a starting point for a Flutter application.
+---
 
-A few resources to get you started if this is your first Flutter project:
+## יכולות עיקריות במערכת
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- **מנוע תפילה חכם ומאומת עמוד-אחר-עמוד** (`lib/siddur_catalog.dart`, `lib/prayer_engine.dart`, `lib/chabad_dates.dart`):
+  - התאמה אוטומטית מלאה לשני וחמישי (והוא רחום, אל ארך אפים, קריאת התורה לפי פרשת השבוע בלוח א״י/חו״ל מתוך `lib/parashot_data.dart`), ימים שאין תחנון (כולל ימי השמחה בלוח חב״ד), ראש חודש (הלל, יעלה ויבוא, מוסף, ברכי נפשי), חנוכה (א׳–ח׳), פורים, תעניות ציבור (ויחל/עננו/נחם), חוה״מ פסח וסוכות (מוסף והושענות), אלול–הושענא רבה (לדוד ה׳ אורי), תפלת הדרך ועוד.
+  - פס הכוונה עליון (`skipInstruction`) בכל עמוד בו יש דילוג או תוספת.
+- **תהילים ותניא יומי (חת״ת)** (`lib/tehillim_screen.dart`, `lib/tanya_data.dart`, `lib/tanya_screen.dart`):
+  - תמיכה מלאה בחודשים חסרים של כ״ט ימים (השלמת יום ל׳ בתהילים ובתניא).
+  - לוח מורה שיעור לתניא לפי **המחזור החסידי המתחיל בי״ט כסלו** (פשוטה vs מעוברת).
+  - פרקי תהילים אישיים כולל חישוב אוטומטי לפי תאריך עברי ויום הולדת.
+- **זמני היום לפי שיטת אדמו״ר הזקן ומצפן תפילה** (`lib/zmanim_service.dart`, `lib/zmanim_screen.dart`, `lib/compass_screen.dart`):
+  - סנכרון מול [zmanim.org.il](https://www.zmanim.org.il/) כשיש חיבור אינטרנט + חישוב אופליין מדויק לפי שיטת בעל התניא (`kosher_dart`) ועדכון לפי עיר / GPS.
+  - מצפן תפילה משופץ לירושלים (הר הבית) ול-770 עם גיבוי עיר ידנית.
+- **מפתח הסידור המלא, צדקה והתראות** (`lib/siddur_index_screen.dart`, `lib/tzedakah_dialog.dart`, `lib/notification_service.dart`):
+  - מעקב פרוטות לצדקה קודם/באמצע התפילה.
+  - התראות מקומיות לבחירה: סוף זמן ק״ש, ספירת העומר, תניא יומי והדלקת נרות ערב שבת.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+---
+
+## עדכונים מרחוק (ללא הוצאת גרסה מחדש בחנויות)
+
+1. **עדכון הקדשות, הודעת חתונה, קישור צדקה והחלפת עמודי PDF**:
+   - ערוך את הקובץ [`../pdfs/manifest.json`](../pdfs/manifest.json) בשורש הריפו ודחוף לענף `shortcuts-test`.
+   - בעדכון טקסט (`wedding_banner`, `dedication`, `tzedakah`) השינוי נקלט אוטומטית בפתיחת האפליקציה או ברענון מההגדרות.
+   - בהחלפת קובץ PDF, העלה את ה-PDF המעודכן ל-`pdfs/` והעלה ב-`manifest.json` את מספר ה-`version` של אותו קובץ (אפילו עבור קבצים המובנים מראש ב-`assets/pdfs/`).
+2. **עדכוני קוד מהירים (`shorebird.yaml`)**:
+   - לעדכוני Dart OTA (כמו שינוי לוגיקה או UI) ניתן להשתמש ב-Shorebird (`shorebird patch`).
+
+---
+
+## הרצה ופיתוח למתכנתים (עבור יוסף)
+
+```bash
+cd siddur_app
+flutter pub get
+dart analyze lib/ test/
+flutter test
+flutter run
+```
+
+### בנייה להפצה (Android & iOS)
+
+- **Android AAB ל-Google Play**:
+  - קובץ החתימה (`android/app/upload-keystore.jks`) וקובץ ההגדרות (`android/key.properties`) **אינם נשמרים ב-GitHub מטעמי אבטחה** (`.gitignore`). יש לקבל אותם ידנית ממנדל ולהציבם בנתיבים אלו לפני הרצת:
+    ```bash
+    flutter build appbundle --release
+    ```
+- **iOS / App Store**:
+  ```bash
+  cd ios && pod install && cd ..
+  flutter build ipa --release
+  ```
