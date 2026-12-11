@@ -37,6 +37,28 @@ void main() {
               reason: 'Leap page went backwards at index $i: ${leap[i - 1]} -> ${leap[i]}');
         }
       }
+      for (final r in TanyaData.debugSimpleRanges()) {
+        expect(r.$1, inInclusiveRange(9, 334));
+        expect(r.$2, inInclusiveRange(r.$1, 334));
+      }
+      for (final r in TanyaData.debugLeapRanges()) {
+        expect(r.$1, inInclusiveRange(9, 334));
+        expect(r.$2, inInclusiveRange(r.$1, 334));
+      }
+    });
+
+    test('Leap 1 Tevet 5787 (2026-12-11) opens on PDF p.23 (folio 8a) and scopes strictly to [23, 24] with boundary fractions', () {
+      final cal = JewishCalendar.fromDateTime(DateTime(2026, 12, 11))..inIsrael = true;
+      final portion = TanyaData.getPortionForDate(cal);
+      expect(portion.startPdfPage, 23);
+      expect(portion.endPdfPage, 24);
+      expect(portion.relevantPdfPages, [23, 24]);
+      expect(portion.startWords, contains('והנה שלשה'));
+      expect(portion.endWords, contains('בשלשה'));
+      expect(portion.startYFraction, closeTo(0.72, 0.03));
+      expect(portion.endYFraction, closeTo(0.44, 0.03));
+      expect(portion.startXFraction, closeTo(0.718, 0.03));
+      expect(portion.endXFraction, closeTo(0.179, 0.03));
     });
 
     test('Chassidic calendar leap cycle pivots on 19 Kislev', () {

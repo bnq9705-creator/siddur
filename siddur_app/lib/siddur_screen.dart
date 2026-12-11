@@ -6,6 +6,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'app_theme.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
 import 'prayer_engine.dart';
@@ -43,8 +44,8 @@ class SiddurScreen extends StatefulWidget {
 }
 
 class _SiddurScreenState extends State<SiddurScreen> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   late List<PrayerPage> _playlist;
   late final ValueNotifier<int> _pageNotifier;
@@ -320,12 +321,15 @@ class _SiddurScreenState extends State<SiddurScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.72),
-        decoration: const BoxDecoration(
-          color: Color(0xFFFCFBF8),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        child: Column(
+        child: Material(
+          color: AppTheme.bgParchment,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -407,6 +411,8 @@ class _SiddurScreenState extends State<SiddurScreen> {
             ),
           ],
         ),
+          ),
+        ),
       ),
     );
   }
@@ -442,10 +448,10 @@ class _SiddurScreenState extends State<SiddurScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
           title: ValueListenableBuilder<int>(
             valueListenable: _pageNotifier,
             builder: (ctx, curIdx, _) {
@@ -453,11 +459,11 @@ class _SiddurScreenState extends State<SiddurScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(_headerTitle(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  Text(_headerTitle(), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor)),
                   if (subtitleLabel != null && subtitleLabel.isNotEmpty)
                     Text(
                       subtitleLabel,
-                      style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+                      style: const TextStyle(fontSize: 11.5, color: AppTheme.inkSecondary),
                       overflow: TextOverflow.ellipsis,
                     ),
                 ],
@@ -753,7 +759,7 @@ class HelpOverlay extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'התמצאות בסידור החכם',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1A237E)),
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
         ),
         content: const Column(
           mainAxisSize: MainAxisSize.min,
@@ -761,7 +767,7 @@ class HelpOverlay extends StatelessWidget {
           children: [
             Text('• הסידור מתאים את עצמו אוטומטית לתאריך: ימי שני וחמישי, תחנון או ללא תחנון, ראש חודש, חנוכה, פורים, חוה"מ ותעניות.'),
             SizedBox(height: 8),
-            Text('• פס הזהב העליון מתריע מראש בכל מקום שיש לדלג או להוסיף ("יעלה ויבוא", "על הנסים", השלמות ועוד).'),
+            Text('• הפס העליון מתריע מראש בכל מקום שיש לדלג או להוסיף ("יעלה ויבוא", "על הנסים", השלמות ועוד).'),
             SizedBox(height: 8),
             Text('• ניתן לקפוץ לכל קטע בלחיצה על כפתור הרשימה בסרגל העליון, ולהפריש פרוטה לצדקה קודם התפילה.'),
           ],
@@ -769,7 +775,7 @@ class HelpOverlay extends StatelessWidget {
         actions: [
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1A237E),
+              backgroundColor: AppTheme.inkPrimary,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(context),

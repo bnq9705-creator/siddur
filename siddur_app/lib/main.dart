@@ -10,6 +10,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_theme.dart';
 import 'auth_screen.dart';
 import 'chabad_dates.dart';
 import 'compass_screen.dart';
@@ -63,17 +64,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'תהלת ה\'',
-      theme: ThemeData(
-        primaryColor: const Color(0xFF1A237E),
-        scaffoldBackgroundColor: const Color(0xFFFAF8F5),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1A237E),
-          primary: const Color(0xFF1A237E),
-          secondary: const Color(0xFFC5A059),
-          surface: const Color(0xFFFAF8F5),
-        ),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.buildTheme(),
       builder: (context, child) {
         return Directionality(
           textDirection: TextDirection.rtl,
@@ -93,8 +84,8 @@ class SiddurHomePage extends StatefulWidget {
 }
 
 class _SiddurHomePageState extends State<SiddurHomePage> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   bool isInIsrael = true;
   bool isContinuousScroll = true;
@@ -530,10 +521,10 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
+      backgroundColor: AppTheme.bgParchment,
       appBar: AppBar(
-        backgroundColor: _primaryColor,
-        foregroundColor: Colors.white,
+        backgroundColor: AppTheme.appBarParchment,
+        foregroundColor: _primaryColor,
         elevation: 0,
         title: GestureDetector(
           onTap: () {
@@ -554,23 +545,18 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
             children: [
               Text(
                 'סידור תהלת ה׳',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
               ),
               Text(
                 'נוסח האר״י ז״ל • חב״ד (חול ומועדים)',
-                style: TextStyle(fontSize: 11, color: Colors.white70),
+                style: TextStyle(fontSize: 11.5, color: AppTheme.inkSecondary),
               ),
             ],
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.volunteer_activism_outlined),
-            tooltip: 'פרוטה לצדקה',
-            onPressed: () => showTzedakahDialog(context),
-          ),
-          IconButton(
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.search, color: AppTheme.inkSecondary),
             tooltip: 'מפתח הסידור המלא',
             onPressed: () => Navigator.push(
               context,
@@ -580,7 +566,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(Icons.settings_outlined, color: AppTheme.inkSecondary),
             tooltip: 'הגדרות',
             onPressed: _showSettingsBottomSheet,
           ),
@@ -657,14 +643,13 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.18,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.30,
               children: [
                 _buildPrayerCard(
                   title: 'שחרית',
-                  subtitle: 'כולל קריאה, הלל ומוסף לפי היום',
-                  icon: Icons.wb_sunny_outlined,
+                  subtitle: 'כולל קריאה, הלל ומוסף',
                   isHighlighted: recommended == 'shacharit',
                   secondaryChipLabel: 'ברכות השחר',
                   onTap: () => _openAction(SiddurActionType.shacharit),
@@ -673,7 +658,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                 _buildPrayerCard(
                   title: 'מנחה',
                   subtitle: 'מותאם לתחנון, תענית ואלול',
-                  icon: Icons.wb_twilight,
                   isHighlighted: recommended == 'mincha',
                   onTap: () => _openAction(SiddurActionType.mincha),
                 ),
@@ -682,7 +666,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                   subtitle: ChabadDates.getOmerDay(jCal) > 0
                       ? 'כולל ספירת העומר'
                       : (effectiveNow.weekday == DateTime.saturday ? 'כולל אתה חוננתנו' : 'תפילת ערבית לחול'),
-                  icon: Icons.nights_stay_outlined,
                   isHighlighted: recommended == 'arvit',
                   secondaryChipLabel: 'ק״ש על המיטה',
                   onTap: () => _openAction(SiddurActionType.arvit),
@@ -693,7 +676,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                   subtitle: ChabadDates.isYaalehVeYavo(jCal)
                       ? 'עם יעלה ויבוא'
                       : (ChabadDates.isAlHaNisim(jCal) ? 'עם על הנסים' : 'סדר ברכת המזון המלא'),
-                  icon: Icons.bakery_dining_outlined,
                   secondaryChipLabel: 'מעין שלוש',
                   onTap: () => _openAction(SiddurActionType.birkatHamazon),
                   onSecondaryTap: () => _openAction(SiddurActionType.meeinShalosh),
@@ -704,88 +686,41 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
             const SizedBox(height: 18),
 
             const Text(
-              'לימוד יומי, זמנים וכלים',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor),
+              'לימוד, זמנים ומועדים',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _primaryColor),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.55,
-              children: [
-                _buildUtilityCard(
-                  title: 'תהילים',
-                  subtitle: 'חודשי, שבועי, פרק ואישי',
-                  icon: Icons.menu_book,
-                  onTap: () => _openAction(SiddurActionType.tehillim),
-                ),
-                _buildUtilityCard(
-                  title: 'תניא יומי',
-                  subtitle: tanyaPortion.openingWords,
-                  icon: Icons.auto_stories,
-                  onTap: () => _openAction(SiddurActionType.tanya),
-                ),
-                _buildUtilityCard(
-                  title: 'זמני היום',
-                  subtitle: _selectedCity != null ? _selectedCity!.nameHe : 'לפי אדה״ז',
-                  icon: Icons.access_time,
-                  onTap: () => _openAction(SiddurActionType.zmanim),
-                ),
-                _buildUtilityCard(
-                  title: 'מצפן תפילה',
-                  subtitle: 'כיוון לירושלים ול-770',
-                  icon: Icons.explore_outlined,
-                  onTap: () => _openAction(SiddurActionType.compass),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // לחצן מפתח הסידור המלא + ברכות ומועדים
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    icon: const Icon(Icons.search),
-                    label: const Text(
-                      'מפתח הסידור המלא',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => SiddurIndexScreen(onSelectEntry: _handleIndexAction),
-                      ),
-                    ),
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppTheme.borderWarm),
+              ),
+              child: Column(
+                children: [
+                  _buildEditorialListRow(
+                    title: 'תניא יומי',
+                    subtitle: '${tanyaPortion.title} • ${tanyaPortion.startWords}',
+                    onTap: () => _openAction(SiddurActionType.tanya),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _primaryColor,
-                      side: const BorderSide(color: _goldColor, width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      backgroundColor: Colors.white,
-                    ),
-                    icon: const Icon(Icons.apps),
-                    label: const Text(
-                      'מועדים וברכות',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    onPressed: () => Navigator.push(
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'תהילים יומי',
+                    subtitle: 'חודשי, שבועי, לפי פרקים ואישי',
+                    onTap: () => _openAction(SiddurActionType.tehillim),
+                  ),
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'זמני היום',
+                    subtitle: _selectedCity != null ? '${_selectedCity!.nameHe} • שיטת אדה״ז' : 'לפי אדה״ז',
+                    onTap: () => _openAction(SiddurActionType.zmanim),
+                  ),
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'מועדים וברכות',
+                    subtitle: 'חנוכה, פורים, הגדה, עומר, הושענות ועוד',
+                    onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => MiscScreen(
@@ -798,8 +733,31 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                       ),
                     ),
                   ),
-                ),
-              ],
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'מפתח הסידור המלא',
+                    subtitle: 'חיפוש מהיר לכל תפילה וברכה',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SiddurIndexScreen(onSelectEntry: _handleIndexAction),
+                      ),
+                    ),
+                  ),
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'מצפן תפילה',
+                    subtitle: 'כיוון לירושלים ול-770',
+                    onTap: () => _openAction(SiddurActionType.compass),
+                  ),
+                  const Divider(),
+                  _buildEditorialListRow(
+                    title: 'נתינת צדקה',
+                    subtitle: 'פרוטה לצדקה לפני התפילה',
+                    onTap: () => showTzedakahDialog(context),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 16),
@@ -830,19 +788,9 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [_primaryColor, Color(0xFF283593)],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _primaryColor.withValues(alpha: 0.22),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: AppTheme.sandCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.borderSand),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -858,41 +806,41 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: AppTheme.inkPrimary,
                       ),
                     ),
                     if (parashaName.isNotEmpty)
                       Text(
                         '$parashaName • ${_selectedCity?.nameHe ?? (isInIsrael ? "ארץ ישראל" : "חו״ל")}',
-                        style: const TextStyle(fontSize: 12.5, color: Colors.white70),
+                        style: const TextStyle(fontSize: 12.5, color: AppTheme.inkSecondary),
                       ),
                   ],
                 ),
               ),
               if (nextZman != null)
                 InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   onTap: () => _openAction(SiddurActionType.zmanim),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: _goldColor.withValues(alpha: 0.24),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: _goldColor.withValues(alpha: 0.55)),
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderWarm),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
                           nextZman.titleHe,
-                          style: const TextStyle(fontSize: 10.5, color: Colors.white70),
+                          style: const TextStyle(fontSize: 10.5, color: AppTheme.inkSecondary),
                         ),
                         Text(
                           nextZman.formattedTime,
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: AppTheme.inkPrimary,
                           ),
                         ),
                       ],
@@ -910,12 +858,13 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.white.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.borderWarm),
                   ),
                   child: Text(
                     r,
-                    style: const TextStyle(fontSize: 11.5, color: Colors.white, fontWeight: FontWeight.w500),
+                    style: const TextStyle(fontSize: 11.5, color: AppTheme.inkPrimary, fontWeight: FontWeight.w500),
                   ),
                 );
               }).toList(),
@@ -928,42 +877,34 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
 
   Widget _buildWeddingBannerCard(WeddingBannerConfig banner) {
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       onTap: () {
         showDialog(
           context: context,
           builder: (ctx) => Directionality(
             textDirection: TextDirection.rtl,
             child: AlertDialog(
-              backgroundColor: const Color(0xFFFCFBF8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-              title: Row(
-                children: [
-                  const Icon(Icons.auto_awesome, color: _goldColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      banner.badge,
-                      style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor),
-                    ),
-                  ),
-                ],
+              backgroundColor: AppTheme.bgParchment,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              title: Text(
+                banner.badge,
+                style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.inkPrimary, fontSize: 16),
               ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     banner.title,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     banner.subtitle,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: _goldColor),
+                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.accentLeather),
                   ),
                   const Divider(height: 20),
-                  Text(banner.details, style: const TextStyle(fontSize: 14, height: 1.45)),
+                  Text(banner.details, style: const TextStyle(fontSize: 14, height: 1.45, color: AppTheme.inkPrimary)),
                 ],
               ),
               actions: [
@@ -987,48 +928,30 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
-          color: const Color(0xFFFDF8EE),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _goldColor.withValues(alpha: 0.7), width: 1.3),
-          boxShadow: [
-            BoxShadow(
-              color: _goldColor.withValues(alpha: 0.12),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: const Color(0xFFFCF9F3),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppTheme.borderAccent, width: 1.1),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: _goldColor.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.auto_awesome, color: _primaryColor, size: 22),
+            Text(
+              banner.badge,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.accentLeather),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    banner.badge,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: _goldColor),
-                  ),
-                  Text(
-                    banner.title,
-                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: _primaryColor),
-                  ),
-                  Text(
-                    banner.subtitle,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 2),
+            Text(
+              banner.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
             ),
-            const Icon(Icons.chevron_left, color: _goldColor),
+            const SizedBox(height: 2),
+            Text(
+              banner.subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary),
+            ),
           ],
         ),
       ),
@@ -1038,7 +961,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
   Widget _buildPrayerCard({
     required String title,
     required String subtitle,
-    required IconData icon,
     required VoidCallback onTap,
     bool isHighlighted = false,
     String? secondaryChipLabel,
@@ -1046,132 +968,108 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isHighlighted ? _goldColor : const Color(0xFFE5DFD3),
-            width: isHighlighted ? 1.8 : 1.0,
+            color: isHighlighted ? AppTheme.accentLeather : AppTheme.borderWarm,
+            width: isHighlighted ? 1.5 : 1.0,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: (isHighlighted ? _goldColor : _primaryColor).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(11),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
                   ),
-                  child: Icon(icon, color: _primaryColor, size: 22),
                 ),
-                const Spacer(),
                 if (isHighlighted)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _goldColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
+                      color: AppTheme.sandCard,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: AppTheme.borderSand),
                     ),
                     child: const Text(
                       'עכשיו',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: _primaryColor),
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.accentLeather),
                     ),
                   ),
               ],
             ),
-            const Spacer(),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor),
-            ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
             Text(
               subtitle,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              maxLines: 1,
+              style: const TextStyle(fontSize: 11.5, color: AppTheme.inkSecondary),
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            if (secondaryChipLabel != null && onSecondaryTap != null) ...[
-              const SizedBox(height: 6),
+            const Spacer(),
+            if (secondaryChipLabel != null && onSecondaryTap != null)
               InkWell(
                 onTap: onSecondaryTap,
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3EFE6),
+                    color: AppTheme.softFill,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     secondaryChipLabel,
                     style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: _primaryColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.inkPrimary,
                     ),
                   ),
                 ),
               ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildUtilityCard({
+  Widget _buildEditorialListRow({
     required String title,
     required String subtitle,
-    required IconData icon,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE5DFD3)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisAlignment: MainAxisAlignment.center,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Icon(icon, color: _goldColor, size: 22),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
                     title,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: _primaryColor),
+                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_left, size: 19, color: AppTheme.inkMuted),
           ],
         ),
       ),
@@ -1186,36 +1084,34 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
         if (!ded.enabled) return const SizedBox.shrink();
         return InkWell(
           onTap: _showDedicationDialog,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE5DFD3)),
+              color: const Color(0xFFF6F1E9),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.borderWarm),
             ),
             child: Row(
               children: [
-                const Icon(Icons.mail_outline, color: _primaryColor),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         ded.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: _primaryColor),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.inkPrimary),
                       ),
                       Text(
                         ded.subtitle,
-                        style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                        style: const TextStyle(fontSize: 11.5, color: AppTheme.inkSecondary),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_left, color: _goldColor),
+                const Icon(Icons.chevron_left, color: AppTheme.inkMuted),
               ],
             ),
           ),
@@ -2025,8 +1921,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1A237E),
-        foregroundColor: Colors.white,
+        backgroundColor: AppTheme.appBarParchment,
+        foregroundColor: AppTheme.inkPrimary,
         title: Text(widget.title),
       ),
       body: _errorMsg != null
@@ -2061,14 +1957,14 @@ class LockoutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8F5),
+      backgroundColor: AppTheme.bgParchment,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.system_update, size: 64, color: Color(0xFF1A237E)),
+              const Icon(Icons.system_update, size: 64, color: AppTheme.inkPrimary),
               const SizedBox(height: 18),
               Text(
                 message,
@@ -2079,7 +1975,7 @@ class LockoutScreen extends StatelessWidget {
                 const SizedBox(height: 22),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A237E),
+                    backgroundColor: AppTheme.inkPrimary,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                   ),

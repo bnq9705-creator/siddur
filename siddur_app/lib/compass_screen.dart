@@ -7,6 +7,8 @@ import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_theme.dart';
+
 class CompassCity {
   final String name;
   final double lat;
@@ -23,8 +25,8 @@ class CompassScreen extends StatefulWidget {
 }
 
 class _CompassScreenState extends State<CompassScreen> with SingleTickerProviderStateMixin {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
   static const double _jerusalemLat = 31.7781;
   static const double _jerusalemLon = 35.2353;
   static const double _hq770Lat = 40.6690;
@@ -363,11 +365,11 @@ class _CompassScreenState extends State<CompassScreen> with SingleTickerProvider
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: const Text('מצפן תפילה — ירושלים ו-770', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
+          title: const Text('מצפן תפילה — ירושלים ו-770', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor)),
           actions: [
             IconButton(
               icon: const Icon(Icons.location_city),
@@ -681,7 +683,7 @@ class _CompassDialPainter extends CustomPainter {
       final p1 = Offset(center.dx + outer * math.cos(rad), center.dy + outer * math.sin(rad));
       final p2 = Offset(center.dx + inner * math.cos(rad), center.dy + inner * math.sin(rad));
       final paint = Paint()
-        ..color = isMajor ? const Color(0xFF1A237E) : Colors.grey.shade400
+        ..color = isMajor ? AppTheme.inkPrimary : Colors.grey.shade400
         ..strokeWidth = isMajor ? 2.5 : 1.2;
       canvas.drawLine(p1, p2, paint);
     }
@@ -698,7 +700,7 @@ class _CompassDialPainter extends CustomPainter {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.bold,
-            color: entry.key == 0 ? Colors.red.shade700 : const Color(0xFF1A237E),
+            color: entry.key == 0 ? Colors.red.shade700 : AppTheme.inkPrimary,
           ),
         ),
         textDirection: TextDirection.rtl,
@@ -706,24 +708,24 @@ class _CompassDialPainter extends CustomPainter {
       tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
     }
 
-    // מחוג משני ל-770 (כחול עמוק)
+    // מחוג משני ל-770
     _drawTargetRay(
       canvas: canvas,
       center: center,
       radius: radius * 0.72,
       bearingDeg: hq770Bearing,
-      color: const Color(0xFF1A237E),
+      color: AppTheme.inkPrimary,
       strokeWidth: 4,
       label: '770',
     );
 
-    // מחוג ראשי לירושלים (זהב / ירוק בעת כיוון מדויק)
+    // מחוג ראשי לירושלים (ברונזה / ירוק בעת כיוון מדויק)
     _drawTargetRay(
       canvas: canvas,
       center: center,
       radius: radius * 0.85,
       bearingDeg: jerusalemBearing,
-      color: isAligned ? Colors.green.shade700 : const Color(0xFFC5A059),
+      color: isAligned ? Colors.green.shade700 : AppTheme.accentLeather,
       strokeWidth: 6.5,
       label: 'ירושלים',
     );

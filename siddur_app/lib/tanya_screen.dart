@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kosher_dart/kosher_dart.dart';
@@ -5,6 +7,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'app_theme.dart';
 import 'chabad_dates.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
@@ -25,17 +28,21 @@ class TanyaScreen extends StatefulWidget {
 }
 
 class _TanyaScreenState extends State<TanyaScreen> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
+  static const double _tanyaPageAspect = 425.0 / 637.0;
 
   late DateTime _selectedDate;
   late JewishCalendar _jCal;
   late TanyaDailyPortion _portion;
   late bool _isLeapCycle;
 
+  bool _onlyRelevantPages = true;
+  bool _showBoundaryFade = true;
+
   PdfDocument? _document;
   int _totalPages = 364;
-  late final ValueNotifier<int> _pageNotifier;
+  late final ValueNotifier<int> _fullBookPageNotifier;
   bool _isLoading = true;
   double _downloadProgress = 0.0;
   String? _errorMsg;
@@ -43,7 +50,9 @@ class _TanyaScreenState extends State<TanyaScreen> {
 
   late PageController _pageController;
   late ScrollController _scrollController;
+  late ScrollController _scopedScrollController;
   double _itemExtent = 600.0;
+  final GlobalKey _sheetHeadingKey = GlobalKey();
 
   final Map<int, Uint8List> _pageCache = {};
   final Map<int, Future<Uint8List?>> _pendingRenders = {};
@@ -55,9 +64,10 @@ class _TanyaScreenState extends State<TanyaScreen> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _recomputePortion(updateNotifier: false);
-    _pageNotifier = ValueNotifier<int>(_portion.pdfPage);
-    _pageController = PageController(initialPage: (_portion.pdfPage - 1).clamp(0, _totalPages - 1));
-    _scrollController = ScrollController()..addListener(_onScrollChanged);
+    _fullBookPageNotifier = ValueNotifier<int>(_portion.startPdfPage);
+    _pageController = PageController(initialPage: (_portion.startPdfPage - 1).clamp(0, _totalPages - 1));
+    _scrollController = ScrollController()..addListener(_onFullBookScrollChanged);
+    _scopedScrollController = ScrollController();
     _initTanya();
   }
 
@@ -66,7 +76,7 @@ class _TanyaScreenState extends State<TanyaScreen> {
     _isLeapCycle = TanyaData.isTanyaLeapCycle(_jCal);
     _portion = TanyaData.getPortionForDate(_jCal);
     if (updateNotifier) {
-      _pageNotifier.value = _portion.pdfPage;
+      _fullBookPageNotifier.value = _portion.startPdfPage;
     }
   }
 
@@ -111,7 +121,18 @@ class _TanyaScreenState extends State<TanyaScreen> {
         _isLoading = false;
       });
 
-      WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPdfPage(_portion.pdfPage, animate: false));
+      // טעינה מוקדמת של כל עמודי השיעור של היום למניעת הבהוב
+      for (final p in _portion.relevantPdfPages) {
+        _renderPdfPage(p);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_onlyRelevantPages) {
+          _scrollToDailyStart();
+        } else {
+          _jumpToFullBookPage(_portion.startPdfPage, animate: false);
+        }
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -121,18 +142,38 @@ class _TanyaScreenState extends State<TanyaScreen> {
     }
   }
 
+  void _scrollToDailyStart() {
+    if (!mounted || !_onlyRelevantPages || !_scopedScrollController.hasClients) return;
+    final pos = _scopedScrollController.position;
+    if (_portion.startLineTop <= 0.22) {
+      _scopedScrollController.jumpTo(0.0);
+      return;
+    }
+    final width = MediaQuery.of(context).size.width;
+    final pageHeight = width / _tanyaPageAspect;
+    final headerHeight = _sheetHeadingKey.currentContext?.size?.height ?? 68.0;
+    // השארת כ-6 שורות רקע מעל שורת ההתחלה של היום (בדומה ל-chabad.fm)
+    final target = (headerHeight + (_portion.startLineTop - 0.22) * pageHeight)
+        .clamp(0.0, pos.maxScrollExtent);
+    _scopedScrollController.jumpTo(target);
+  }
+
   void _setSelectedDate(DateTime date) {
     setState(() {
       _selectedDate = date;
+      _onlyRelevantPages = true;
       _recomputePortion();
     });
-    _jumpToPdfPage(_portion.pdfPage, animate: false);
+    for (final p in _portion.relevantPdfPages) {
+      _renderPdfPage(p);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToDailyStart());
   }
 
-  void _jumpToPdfPage(int pdfPage, {bool animate = true}) {
+  void _jumpToFullBookPage(int pdfPage, {bool animate = true}) {
     final target = pdfPage.clamp(1, _totalPages);
-    final prev = _pageNotifier.value;
-    _pageNotifier.value = target;
+    final prev = _fullBookPageNotifier.value;
+    _fullBookPageNotifier.value = target;
     final idx = target - 1;
 
     if (widget.isContinuousScroll) {
@@ -153,12 +194,25 @@ class _TanyaScreenState extends State<TanyaScreen> {
     }
   }
 
-  void _onScrollChanged() {
-    if (!widget.isContinuousScroll || !_scrollController.hasClients) return;
-    final page = (_scrollController.offset / _itemExtent).round() + 1;
-    final clamped = page.clamp(1, _totalPages);
-    if (clamped != _pageNotifier.value) {
-      _pageNotifier.value = clamped;
+  void _switchToFullBook({int? jumpToPage}) {
+    final target = jumpToPage ?? _portion.startPdfPage;
+    setState(() {
+      _onlyRelevantPages = false;
+      _fullBookPageNotifier.value = target.clamp(1, _totalPages);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToFullBookPage(target, animate: false));
+  }
+
+  void _switchToDailyPortion() {
+    setState(() => _onlyRelevantPages = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToDailyStart());
+  }
+
+  void _onFullBookScrollChanged() {
+    if (_onlyRelevantPages || !widget.isContinuousScroll || !_scrollController.hasClients) return;
+    final page = ((_scrollController.offset / _itemExtent).round() + 1).clamp(1, _totalPages);
+    if (page != _fullBookPageNotifier.value) {
+      _fullBookPageNotifier.value = page;
     }
   }
 
@@ -212,41 +266,43 @@ class _TanyaScreenState extends State<TanyaScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFFFCFBF8),
+      builder: (ctx) => Material(
+        color: AppTheme.bgParchment,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'חלקי ספר התניא קדישא',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
-              ),
-              const SizedBox(height: 10),
-              ...TanyaData.sectionBookmarks.map((b) => ListTile(
-                    leading: const Icon(Icons.bookmark_outline, color: _goldColor),
-                    title: Text(b.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(b.subtitle, style: const TextStyle(fontSize: 12)),
-                    trailing: const Icon(Icons.chevron_left),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _jumpToPdfPage(b.pdfPage);
-                    },
-                  )),
-            ],
+                const SizedBox(height: 12),
+                const Text(
+                  'חלקי ספר התניא קדישא',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
+                ),
+                const SizedBox(height: 10),
+                ...TanyaData.sectionBookmarks.map((b) => ListTile(
+                      title: Text(b.title, style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor)),
+                      subtitle: Text(b.subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary)),
+                      trailing: const Icon(Icons.chevron_left, color: AppTheme.inkMuted),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _switchToFullBook(jumpToPage: b.pdfPage);
+                      },
+                    )),
+              ],
+            ),
           ),
         ),
       ),
@@ -260,7 +316,8 @@ class _TanyaScreenState extends State<TanyaScreen> {
     }
     _pageController.dispose();
     _scrollController.dispose();
-    _pageNotifier.dispose();
+    _scopedScrollController.dispose();
+    _fullBookPageNotifier.dispose();
     _document?.close();
     super.dispose();
   }
@@ -272,28 +329,49 @@ class _TanyaScreenState extends State<TanyaScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: _onlyRelevantPages ? Colors.white : AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('תניא יומי', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               Text(
-                '${ChabadDates.formatHebrewDateFull(_jCal)} • ${_isLeapCycle ? "מחזור מעוברת" : "מחזור פשוטה"}',
-                style: const TextStyle(fontSize: 11, color: Colors.white70),
+                _onlyRelevantPages ? 'תניא יומי' : 'ספר התניא',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor),
+              ),
+              Text(
+                '${ChabadDates.formatHebrewDateFull(_jCal)} • ${_isLeapCycle ? "מעוברת" : "פשוטה"}',
+                style: const TextStyle(fontSize: 11, color: AppTheme.inkSecondary),
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),
           actions: [
+            if (_onlyRelevantPages)
+              IconButton(
+                icon: Icon(
+                  _showBoundaryFade ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  color: AppTheme.inkSecondary,
+                ),
+                tooltip: _showBoundaryFade ? 'בטל אפרור שיעור אתמול/מחר' : 'הצג אפרור שיעור אתמול/מחר',
+                onPressed: () => setState(() => _showBoundaryFade = !_showBoundaryFade),
+              ),
             IconButton(
-              icon: const Icon(Icons.menu_book),
+              icon: Icon(
+                _onlyRelevantPages ? Icons.auto_stories_outlined : Icons.today_outlined,
+                color: AppTheme.inkSecondary,
+              ),
+              tooltip: _onlyRelevantPages ? 'פתח את הספר המלא' : 'חזור לעמודי היום בלבד',
+              onPressed: _onlyRelevantPages ? () => _switchToFullBook() : _switchToDailyPortion,
+            ),
+            IconButton(
+              icon: const Icon(Icons.menu_book_outlined, color: AppTheme.inkSecondary),
               tooltip: 'חלקי הספר',
               onPressed: _openSectionsSheet,
             ),
             IconButton(
-              icon: const Icon(Icons.calendar_month),
+              icon: const Icon(Icons.calendar_month_outlined, color: AppTheme.inkSecondary),
               tooltip: 'שיעור ליום אחר',
               onPressed: () async {
                 final picked = await showDatePicker(
@@ -311,123 +389,231 @@ class _TanyaScreenState extends State<TanyaScreen> {
             ? _buildLoading()
             : _errorMsg != null
                 ? _buildError()
-                : Column(
-                    children: [
-                      ValueListenableBuilder<int>(
-                        valueListenable: _pageNotifier,
-                        builder: (ctx, curPage, _) {
-                          final inTodayRange = curPage >= _portion.pdfPage &&
-                              curPage <= (_portion.extraPdfPageEnd ?? _portion.pdfPage);
-                          return _buildPortionHeaderCard(inTodayRange);
-                        },
-                      ),
-                      Expanded(child: _buildReader()),
-                    ],
-                  ),
-        bottomNavigationBar: (!_isLoading && _errorMsg == null) ? _buildBottomBar(bottomPad) : null,
+                : (_onlyRelevantPages ? _buildScopedDailySheet(bottomPad) : _buildFullBookReader()),
+        bottomNavigationBar: (!_isLoading && _errorMsg == null && !_onlyRelevantPages)
+            ? _buildFullBookBottomBar(bottomPad)
+            : null,
       ),
     );
   }
 
-  Widget _buildPortionHeaderCard(bool inTodayRange) {
-    final endPage = _portion.extraPdfPageEnd ?? _portion.pdfPage;
+  /// תצוגת התניא היומי הממוקדת בסגנון chabad.fm:
+  /// עמודי היום בלבד ברצף אנכי לבן נקי, עם שטיפה לבנה-שקופה מדויקת (כולל חיתוך אמצע-שורה) על הטקסט של אתמול ומחר.
+  Widget _buildScopedDailySheet(double bottomPad) {
+    final pages = _portion.relevantPdfPages;
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      color: Colors.white,
+      child: SingleChildScrollView(
+        controller: _scopedScrollController,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildCompactSheetHeading(),
+            if (_portion.footnote != null)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppTheme.sandCard,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.borderSand),
+                ),
+                child: Text(
+                  _portion.footnote!,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _primaryColor),
+                ),
+              ),
+            for (final pdfPage in pages)
+              AspectRatio(
+                aspectRatio: _tanyaPageAspect,
+                child: _buildScopedPageWithFade(pdfPage),
+              ),
+            _buildDailyFooter(bottomPad),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactSheetHeading() {
+    return Container(
+      key: _sheetHeadingKey,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: const BoxDecoration(
+        color: AppTheme.bgParchment,
+        border: Border(bottom: BorderSide(color: AppTheme.borderWarm)),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _portion.title,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _primaryColor),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'מתחילים ב: ${_portion.openingWords} (עמוד PDF ${_portion.pdfPage}–$endPage)',
-                      style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
+              Text(
+                _portion.title,
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _primaryColor),
               ),
-              const SizedBox(width: 6),
-              if (!inTodayRange)
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    backgroundColor: _goldColor.withValues(alpha: 0.16),
-                    foregroundColor: _primaryColor,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  ),
-                  icon: const Icon(Icons.my_location, size: 14),
-                  label: const Text('חזרה לשיעור', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                  onPressed: () => _jumpToPdfPage(_portion.pdfPage),
-                ),
+              const Spacer(),
+              Text(
+                '${_portion.relevantPdfPages.length} עמ׳ לשיעור היום',
+                style: const TextStyle(fontSize: 11.5, color: AppTheme.inkSecondary),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              _dayQuickButton('אתמול', () => _setSelectedDate(_selectedDate.subtract(const Duration(days: 1)))),
-              const SizedBox(width: 6),
-              _dayQuickButton('היום', () => _setSelectedDate(DateTime.now()), highlight: true),
-              const SizedBox(width: 6),
-              _dayQuickButton('מחר', () => _setSelectedDate(_selectedDate.add(const Duration(days: 1)))),
-            ],
+          const SizedBox(height: 3),
+          Text(
+            _portion.openingWords,
+            style: const TextStyle(fontSize: 12.5, color: AppTheme.inkSecondary),
           ),
-          if (_portion.footnote != null) ...[
-            const SizedBox(height: 6),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: _goldColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                _portion.footnote!,
-                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _primaryColor),
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _dayQuickButton(String label, VoidCallback onTap, {bool highlight = false}) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: highlight ? _primaryColor : const Color(0xFFF3EFE6),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.bold,
-            color: highlight ? Colors.white : _primaryColor,
+  Widget _buildScopedPageWithFade(int pdfPage) {
+    final tile = _buildRawPageTile(pdfPage, debounce: false);
+    if (!_showBoundaryFade) return tile;
+
+    final fadeStart = pdfPage == _portion.startPdfPage &&
+        (_portion.startLineTop > 0.02 || _portion.startXFraction < 0.98);
+    final fadeEnd = pdfPage == _portion.endPdfPage &&
+        (_portion.endLineBot < 0.98 || _portion.endXFraction > 0.02);
+
+    if (!fadeStart && !fadeEnd) return tile;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        tile,
+        IgnorePointer(
+          child: CustomPaint(
+            painter: _TanyaWhiteWashPainter(
+              fadeStart: fadeStart,
+              startLineTop: _portion.startLineTop,
+              startLineBot: _portion.startLineBot,
+              startXFraction: _portion.startXFraction,
+              fadeEnd: fadeEnd,
+              endLineTop: _portion.endLineTop,
+              endLineBot: _portion.endLineBot,
+              endXFraction: _portion.endXFraction,
+            ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildDailyFooter(double bottomPad) {
+    final prevDate = _selectedDate.subtract(const Duration(days: 1));
+    final nextDate = _selectedDate.add(const Duration(days: 1));
+    final prevPortion = TanyaData.getPortionForDate(JewishCalendar.fromDateTime(prevDate)..inIsrael = true);
+    final nextPortion = TanyaData.getPortionForDate(JewishCalendar.fromDateTime(nextDate)..inIsrael = true);
+    final now = DateTime.now();
+    final isToday = _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+
+    return Container(
+      margin: EdgeInsets.fromLTRB(16, 14, 16, 18 + bottomPad),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.bgParchment,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _setSelectedDate(prevDate),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderWarm),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('יום קודם', style: TextStyle(fontSize: 10.5, color: AppTheme.inkSecondary)),
+                        Text(
+                          prevPortion.title.replaceFirst('שיעור תניא יומי • ', ''),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _primaryColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _setSelectedDate(DateTime.now()),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  decoration: BoxDecoration(
+                    color: isToday ? _primaryColor : AppTheme.sandCard,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: isToday ? _primaryColor : AppTheme.borderSand),
+                  ),
+                  child: Text(
+                    'היום',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: isToday ? Colors.white : _primaryColor,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _setSelectedDate(nextDate),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppTheme.borderWarm),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text('יום הבא', style: TextStyle(fontSize: 10.5, color: AppTheme.inkSecondary)),
+                        Text(
+                          nextPortion.title.replaceFirst('שיעור תניא יומי • ', ''),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _primaryColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _primaryColor,
+              side: const BorderSide(color: AppTheme.borderWarm),
+              backgroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => _switchToFullBook(),
+            child: Text('לעיון בספר התניא המלא ($_totalPages עמ׳)'),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildReader() {
+  Widget _buildFullBookReader() {
     if (widget.isContinuousScroll) {
       return LayoutBuilder(
         builder: (ctx, constraints) {
@@ -437,7 +623,7 @@ class _TanyaScreenState extends State<TanyaScreen> {
             cacheExtent: _itemExtent * 1.5,
             itemCount: _totalPages,
             itemExtent: _itemExtent,
-            itemBuilder: (ctx, i) => _buildPageWidget(i + 1),
+            itemBuilder: (ctx, i) => _buildRawPageTile(i + 1, debounce: true),
           );
         },
       );
@@ -446,23 +632,23 @@ class _TanyaScreenState extends State<TanyaScreen> {
     return PageView.builder(
       controller: _pageController,
       itemCount: _totalPages,
-      onPageChanged: (idx) => _pageNotifier.value = idx + 1,
+      onPageChanged: (idx) => _fullBookPageNotifier.value = idx + 1,
       itemBuilder: (ctx, i) => InteractiveViewer(
         minScale: 1.0,
         maxScale: 4.0,
-        child: _buildPageWidget(i + 1),
+        child: _buildRawPageTile(i + 1, debounce: false),
       ),
     );
   }
 
-  Widget _buildPageWidget(int pageNum) {
-    final key = 'tanya_$pageNum';
+  Widget _buildRawPageTile(int pdfPage, {required bool debounce}) {
+    final key = 'tanya_$pdfPage';
     return PdfPageTile(
       key: ValueKey(key),
       cacheKey: key,
-      getCachedBytes: (_) => _pageCache[pageNum],
-      renderPage: () => _renderPdfPage(pageNum),
-      debounce: widget.isContinuousScroll,
+      getCachedBytes: (_) => _pageCache[pdfPage],
+      renderPage: () => _renderPdfPage(pdfPage),
+      debounce: debounce,
     );
   }
 
@@ -477,9 +663,9 @@ class _TanyaScreenState extends State<TanyaScreen> {
             const SizedBox(height: 16),
             Text(
               _downloadProgress > 0 && _downloadProgress < 1
-                  ? 'מוריד את ספר התניא (${(_downloadProgress * 100).toStringAsFixed(0)}%)...'
-                  : 'פותח ספר תניא...',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ? 'טוען את ספר התניא (${(_downloadProgress * 100).toStringAsFixed(0)}%)...'
+                  : 'פותח שיעור תניא יומי...',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _primaryColor),
             ),
             if (_downloadProgress > 0 && _downloadProgress < 1) ...[
               const SizedBox(height: 12),
@@ -498,13 +684,11 @@ class _TanyaScreenState extends State<TanyaScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.cloud_off, size: 52, color: Colors.redAccent),
+            const Icon(Icons.cloud_off, size: 48, color: AppTheme.inkSecondary),
             const SizedBox(height: 14),
-            Text(_errorMsg!, textAlign: TextAlign.center),
+            Text(_errorMsg!, textAlign: TextAlign.center, style: const TextStyle(color: _primaryColor)),
             const SizedBox(height: 16),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.refresh),
-              label: const Text('נסה שוב'),
+            ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
               onPressed: () {
                 setState(() {
@@ -514,6 +698,7 @@ class _TanyaScreenState extends State<TanyaScreen> {
                 });
                 _initTanya();
               },
+              child: const Text('נסה שוב'),
             ),
           ],
         ),
@@ -521,47 +706,133 @@ class _TanyaScreenState extends State<TanyaScreen> {
     );
   }
 
-  Widget _buildBottomBar(double bottomPad) {
+  Widget _buildFullBookBottomBar(double bottomPad) {
     return Container(
       padding: EdgeInsets.fromLTRB(12, 6, 12, 8 + bottomPad),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+        border: Border(top: BorderSide(color: AppTheme.borderWarm)),
       ),
       child: ValueListenableBuilder<int>(
-        valueListenable: _pageNotifier,
-        builder: (ctx, curPage, _) => SizedBox(
-          height: 52,
-          child: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.chevron_right, color: _primaryColor),
-              tooltip: 'עמוד קודם',
-              onPressed: curPage > 1 ? () => _jumpToPdfPage(curPage - 1) : null,
+        valueListenable: _fullBookPageNotifier,
+        builder: (ctx, curPage, _) {
+          final safePage = curPage.clamp(1, _totalPages);
+          return SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.chevron_right, color: _primaryColor),
+                  tooltip: 'עמוד קודם',
+                  onPressed: safePage > 1 ? () => _jumpToFullBookPage(safePage - 1) : null,
+                ),
+                Text(
+                  '$safePage / $_totalPages',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: safePage.toDouble(),
+                    min: 1,
+                    max: math.max(1, _totalPages).toDouble(),
+                    activeColor: _goldColor,
+                    inactiveColor: AppTheme.borderWarm,
+                    onChanged: (v) => _jumpToFullBookPage(v.round(), animate: false),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.chevron_left, color: _primaryColor),
+                  tooltip: 'עמוד הבא',
+                  onPressed: safePage < _totalPages ? () => _jumpToFullBookPage(safePage + 1) : null,
+                ),
+              ],
             ),
-            Text(
-              'עמ\' $curPage / $_totalPages',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
-            ),
-            Expanded(
-              child: Slider(
-                value: curPage.toDouble(),
-                min: 1,
-                max: _totalPages.toDouble(),
-                activeColor: _goldColor,
-                inactiveColor: Colors.grey.shade300,
-                onChanged: (v) => _jumpToPdfPage(v.round(), animate: false),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.chevron_left, color: _primaryColor),
-              tooltip: 'עמוד הבא',
-              onPressed: curPage < _totalPages ? () => _jumpToPdfPage(curPage + 1) : null,
-            ),
-          ],
-        ),
-        ),
+          );
+        },
       ),
     );
+  }
+}
+
+/// צובע שטיפה לבנה-שקופה בצורת L על הטקסט של אתמול/מחר —
+/// הופך את הדיו השחור של אתמול ומחר לאפור בהיר ועדין על רקע דף לבן חלק, ללא קווים או תיבות.
+class _TanyaWhiteWashPainter extends CustomPainter {
+  final bool fadeStart;
+  final double startLineTop;
+  final double startLineBot;
+  final double startXFraction;
+  final bool fadeEnd;
+  final double endLineTop;
+  final double endLineBot;
+  final double endXFraction;
+
+  const _TanyaWhiteWashPainter({
+    required this.fadeStart,
+    required this.startLineTop,
+    required this.startLineBot,
+    required this.startXFraction,
+    required this.fadeEnd,
+    required this.endLineTop,
+    required this.endLineBot,
+    required this.endXFraction,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.76)
+      ..style = PaintingStyle.fill;
+
+    if (fadeStart) {
+      if (startLineTop > 0.01) {
+        canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height * startLineTop), paint);
+      }
+      if (startLineBot > startLineTop && startXFraction < 0.98) {
+        final xLeft = size.width * startXFraction;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            xLeft,
+            size.height * startLineTop,
+            size.width - xLeft,
+            size.height * (startLineBot - startLineTop),
+          ),
+          paint,
+        );
+      }
+    }
+
+    if (fadeEnd) {
+      if (endLineBot > endLineTop && endXFraction > 0.02) {
+        canvas.drawRect(
+          Rect.fromLTWH(
+            0,
+            size.height * endLineTop,
+            size.width * endXFraction,
+            size.height * (endLineBot - endLineTop),
+          ),
+          paint,
+        );
+      }
+      if (endLineBot < 0.98) {
+        final yBot = size.height * endLineBot;
+        canvas.drawRect(
+          Rect.fromLTWH(0, yBot, size.width, size.height - yBot),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TanyaWhiteWashPainter oldDelegate) {
+    return fadeStart != oldDelegate.fadeStart ||
+        startLineTop != oldDelegate.startLineTop ||
+        startLineBot != oldDelegate.startLineBot ||
+        startXFraction != oldDelegate.startXFraction ||
+        fadeEnd != oldDelegate.fadeEnd ||
+        endLineTop != oldDelegate.endLineTop ||
+        endLineBot != oldDelegate.endLineBot ||
+        endXFraction != oldDelegate.endXFraction;
   }
 }

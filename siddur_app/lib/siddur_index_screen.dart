@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'siddur_catalog.dart';
 
 class SiddurIndexScreen extends StatefulWidget {
@@ -15,50 +16,11 @@ class SiddurIndexScreen extends StatefulWidget {
 }
 
 class _SiddurIndexScreenState extends State<SiddurIndexScreen> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   String _searchQuery = '';
   SiddurCategory? _selectedCategory;
-
-  IconData _iconForAction(SiddurActionType action) {
-    switch (action) {
-      case SiddurActionType.shacharit:
-      case SiddurActionType.birchotHashachar:
-        return Icons.wb_sunny_outlined;
-      case SiddurActionType.mincha:
-        return Icons.wb_twilight;
-      case SiddurActionType.arvit:
-      case SiddurActionType.kriatShemaMita:
-        return Icons.nights_stay_outlined;
-      case SiddurActionType.birkatHamazon:
-      case SiddurActionType.meeinShalosh:
-      case SiddurActionType.birchotHaNehenin:
-      case SiddurActionType.netilatYadayim:
-        return Icons.bakery_dining_outlined;
-      case SiddurActionType.tehillim:
-      case SiddurActionType.tanya:
-      case SiddurActionType.shnaimMikraOrTorah:
-        return Icons.menu_book;
-      case SiddurActionType.zmanim:
-        return Icons.access_time;
-      case SiddurActionType.compass:
-        return Icons.explore_outlined;
-      case SiddurActionType.kiddushLevana:
-        return Icons.brightness_3;
-      case SiddurActionType.chanukahCandles:
-        return Icons.local_fire_department_outlined;
-      case SiddurActionType.shevaBrachot:
-        return Icons.favorite_border;
-      case SiddurActionType.tefilatHaDerech:
-        return Icons.directions_car_outlined;
-      case SiddurActionType.yahrzeitAshkava:
-      case SiddurActionType.kelMaleh:
-        return Icons.flare_outlined;
-      default:
-        return Icons.auto_stories_outlined;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,11 +38,11 @@ class _SiddurIndexScreenState extends State<SiddurIndexScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
-          title: const Text('מפתח הסידור המלא', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
+          title: const Text('מפתח הסידור המלא', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor)),
         ),
         body: Column(
           children: [
@@ -178,16 +140,7 @@ class _SiddurIndexScreenState extends State<SiddurIndexScreen> {
                             side: const BorderSide(color: Color(0xFFE7E1D5)),
                           ),
                           child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                            leading: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: _goldColor.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Icon(_iconForAction(item.action), color: _primaryColor),
-                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                             title: Text(
                               item.title,
                               style: const TextStyle(
@@ -197,10 +150,10 @@ class _SiddurIndexScreenState extends State<SiddurIndexScreen> {
                               ),
                             ),
                             subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 const SizedBox(height: 2),
-                                Text(item.subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                                Text(item.subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary)),
                                 const SizedBox(height: 4),
                                 Text(
                                   item.category.title,
@@ -212,7 +165,7 @@ class _SiddurIndexScreenState extends State<SiddurIndexScreen> {
                                 ),
                               ],
                             ),
-                            trailing: const Icon(Icons.chevron_left, color: _goldColor),
+                            trailing: const Icon(Icons.chevron_left, color: AppTheme.inkMuted),
                             onTap: () => widget.onSelectEntry(item),
                           ),
                         );

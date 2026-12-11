@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'zmanim_service.dart';
 
 class ZmanimScreen extends StatefulWidget {
@@ -17,8 +18,8 @@ class ZmanimScreen extends StatefulWidget {
 }
 
 class _ZmanimScreenState extends State<ZmanimScreen> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   late DateTime _selectedDate;
   ZmanimCity? _city;
@@ -189,18 +190,18 @@ class _ZmanimScreenState extends State<ZmanimScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('זמני היום (אדמו״ר הזקן)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const Text('זמני היום (אדמו״ר הזקן)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.inkPrimary)),
               if (_city != null)
                 Text(
                   '${_city!.nameHe}${report?.isFromWeb == true ? " • zmanim.org.il מדויק" : " • אין חיבור"}',
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  style: const TextStyle(fontSize: 11, color: AppTheme.inkSecondary),
                 ),
             ],
           ),
@@ -255,12 +256,9 @@ class _ZmanimScreenState extends State<ZmanimScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [_primaryColor, Color(0xFF283593)],
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                        ),
-                        borderRadius: BorderRadius.circular(18),
+                        color: AppTheme.sandCard,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppTheme.borderSand),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,31 +268,32 @@ class _ZmanimScreenState extends State<ZmanimScreen> {
                             style: const TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: AppTheme.inkPrimary,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             '${report.parashaTitle} • ${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
-                            style: const TextStyle(fontSize: 13, color: Colors.white70),
+                            style: const TextStyle(fontSize: 13, color: AppTheme.inkSecondary),
                           ),
                           if (nextZman != null && nextZman.time != null) ...[
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(12),
+                                color: Colors.white.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppTheme.borderWarm),
                               ),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.timer_outlined, color: _goldColor, size: 18),
+                                  const Icon(Icons.schedule, color: _goldColor, size: 17),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       'הזמן הבא: ${nextZman.titleHe} בשעה ${nextZman.formattedTime}',
                                       style: const TextStyle(
-                                        color: Colors.white,
+                                        color: AppTheme.inkPrimary,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13,
                                       ),
@@ -480,15 +479,16 @@ class _ZmanimScreenState extends State<ZmanimScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? _goldColor : Colors.white.withValues(alpha: 0.16),
+          color: active ? _goldColor : Colors.white.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: active ? _goldColor : AppTheme.borderWarm),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
-            color: active ? _primaryColor : Colors.white,
+            color: active ? Colors.white : AppTheme.inkPrimary,
           ),
         ),
       ),

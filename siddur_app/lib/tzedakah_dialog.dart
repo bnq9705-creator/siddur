@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_theme.dart';
 import 'pdf_manager.dart';
 
 class TzedakahStats {
@@ -86,8 +87,8 @@ Future<void> showTzedakahDialog(BuildContext context) async {
   if (!context.mounted) return;
 
   final config = PdfManager.config.tzedakah;
-  const primaryColor = Color(0xFF1A237E);
-  const goldColor = Color(0xFFC5A059);
+  const primaryColor = AppTheme.inkPrimary;
+  const goldColor = AppTheme.accentLeather;
 
   await showDialog(
     context: context,

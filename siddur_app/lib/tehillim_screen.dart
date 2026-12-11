@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'app_theme.dart';
 import 'chabad_dates.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
@@ -45,8 +46,8 @@ class TehillimScreen extends StatefulWidget {
 }
 
 class _TehillimScreenState extends State<TehillimScreen> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   late TehillimMode _currentMode;
   late int _selectedChapter;
@@ -596,17 +597,17 @@ class _TehillimScreenState extends State<TehillimScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('תהילים', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const Text('תהילים', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _primaryColor)),
               Text(
                 _modeHeadline(),
-                style: const TextStyle(fontSize: 11, color: Colors.white70),
+                style: const TextStyle(fontSize: 11, color: AppTheme.inkSecondary),
                 overflow: TextOverflow.ellipsis,
               ),
             ],

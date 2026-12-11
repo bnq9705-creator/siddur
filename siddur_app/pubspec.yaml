@@ -82,7 +82,7 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: "assets/images/logo.png"
-  adaptive_icon_background: "#1A237E"
+  adaptive_icon_background: "#362920"
   adaptive_icon_foreground: "assets/images/logo_foreground.png"
   # To add assets to your application, add an assets section, like this:
   # assets:

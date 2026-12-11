@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'compass_screen.dart';
 import 'prayer_engine.dart';
 import 'siddur_catalog.dart';
@@ -25,8 +26,8 @@ class MiscScreen extends StatelessWidget {
     this.onSelectIndexEntry,
   });
 
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = AppTheme.inkPrimary;
+  static const Color _goldColor = AppTheme.accentLeather;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +84,7 @@ class MiscScreen extends StatelessWidget {
       _MiscTileItem(
         title: 'הלל ומוסף לראש חודש',
         subtitle: 'נוסח הלל ומוסף ראש חודש מלא',
-        icon: Icons.auto_awesome,
+        icon: Icons.star_outline,
         onTap: () => _openDoc(context, 'הלל ומוסף לראש חודש', SiddurCatalog.roshChodeshPdf),
       ),
       _MiscTileItem(
@@ -159,49 +160,33 @@ class MiscScreen extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAF8F5),
+        backgroundColor: AppTheme.bgParchment,
         appBar: AppBar(
-          title: const Text('כלים, ברכות ומועדים', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          backgroundColor: _primaryColor,
-          foregroundColor: Colors.white,
+          title: const Text('כלים, ברכות ומועדים', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: _primaryColor)),
+          backgroundColor: AppTheme.appBarParchment,
+          foregroundColor: _primaryColor,
         ),
         body: ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: items.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 10),
+          separatorBuilder: (context, index) => const SizedBox(height: 8),
           itemBuilder: (ctx, i) {
             final item = items[i];
             return InkWell(
               onTap: item.onTap,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5DFD3)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.borderWarm),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                        color: _goldColor.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(item.icon, color: _primaryColor, size: 24),
-                    ),
-                    const SizedBox(width: 14),
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
                             item.title,
@@ -214,12 +199,12 @@ class MiscScreen extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             item.subtitle,
-                            style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+                            style: const TextStyle(fontSize: 12.5, color: AppTheme.inkSecondary),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_left, color: _goldColor),
+                    const Icon(Icons.chevron_left, color: AppTheme.inkMuted),
                   ],
                 ),
               ),

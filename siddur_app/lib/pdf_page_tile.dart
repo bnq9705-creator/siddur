@@ -22,8 +22,8 @@ class PdfPageTile extends StatefulWidget {
 }
 
 class _PdfPageTileState extends State<PdfPageTile> {
-  static const Color _primaryColor = Color(0xFF1A237E);
-  static const Color _goldColor = Color(0xFFC5A059);
+  static const Color _primaryColor = Color(0xFF2E241E);
+  static const Color _goldColor = Color(0xFF8C6D58);
 
   Uint8List? _bytes;
   bool _loading = false;
