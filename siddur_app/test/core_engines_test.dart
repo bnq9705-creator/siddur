@@ -45,6 +45,19 @@ void main() {
         expect(r.$1, inInclusiveRange(9, 334));
         expect(r.$2, inInclusiveRange(r.$1, 334));
       }
+      for (final leap in [false, true]) {
+        final bounds = TanyaData.debugPortionBounds(leap: leap);
+        for (int i = 0; i < bounds.length; i++) {
+          final b = bounds[i];
+          expect(b.$1, inInclusiveRange(9, 333), reason: 'leap=$leap[$i] start page');
+          expect(b.$2, inInclusiveRange(b.$1, 333), reason: 'leap=$leap[$i] end page');
+          if (b.$1 == b.$2) {
+            final validSamePage = (b.$6 > b.$4 - 0.001) ||
+                ((b.$6 - b.$3).abs() < 0.002 && (b.$7 - b.$4).abs() < 0.002 && b.$8 < b.$5);
+            expect(validSamePage, isTrue, reason: 'leap=$leap[$i] invalid same-page order: $b');
+          }
+        }
+      }
     });
 
     test('Leap 1 Tevet 5787 (2026-12-11) opens on PDF p.23 (folio 8a) and scopes strictly to [23, 24] with boundary fractions', () {
@@ -55,10 +68,30 @@ void main() {
       expect(portion.relevantPdfPages, [23, 24]);
       expect(portion.startWords, contains('והנה שלשה'));
       expect(portion.endWords, contains('בשלשה'));
-      expect(portion.startYFraction, closeTo(0.72, 0.03));
-      expect(portion.endYFraction, closeTo(0.44, 0.03));
+      expect(portion.startYFraction, closeTo(0.717, 0.03));
+      expect(portion.endYFraction, closeTo(0.447, 0.03));
       expect(portion.startXFraction, closeTo(0.718, 0.03));
       expect(portion.endXFraction, closeTo(0.179, 0.03));
+    });
+
+    test('Leap 2 Tevet & 3 Tevet 5787 (2026-12-12..13) split cleanly after המלובשים בתורתו ומצותיה on p.25 line 2', () {
+      final tevet2 = JewishCalendar.fromDateTime(DateTime(2026, 12, 12))..inIsrael = true;
+      final p2 = TanyaData.getPortionForDate(tevet2);
+      expect(p2.relevantPdfPages, [24, 25]);
+      expect(p2.endWords, contains('המלובשים בתורתו ומצותי'));
+      expect(p2.endLineTop, inInclusiveRange(0.11, 0.14));
+      expect(p2.endLineBot, inInclusiveRange(0.14, 0.17));
+      expect(p2.endXFraction, inInclusiveRange(0.43, 0.47));
+
+      final tevet3 = JewishCalendar.fromDateTime(DateTime(2026, 12, 13))..inIsrael = true;
+      final p3 = TanyaData.getPortionForDate(tevet3);
+      expect(p3.relevantPdfPages, [25]);
+      expect(p3.startWords, contains('ולכן אמרו יפה'));
+      expect(p3.startLineTop, p2.endLineTop);
+      expect(p3.startLineBot, p2.endLineBot);
+      expect(p3.startXFraction, p2.endXFraction);
+      expect(p3.endLineTop, inInclusiveRange(0.58, 0.62));
+      expect(p3.endXFraction, 0.0);
     });
 
     test('Chassidic calendar leap cycle pivots on 19 Kislev', () {

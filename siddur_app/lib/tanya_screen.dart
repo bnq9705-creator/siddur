@@ -30,7 +30,7 @@ class TanyaScreen extends StatefulWidget {
 class _TanyaScreenState extends State<TanyaScreen> {
   static const Color _primaryColor = AppTheme.inkPrimary;
   static const Color _goldColor = AppTheme.accentLeather;
-  static const double _tanyaPageAspect = 425.0 / 637.0;
+  static const double _tanyaPageAspect = 425.2 / 637.8;
 
   late DateTime _selectedDate;
   late JewishCalendar _jCal;
