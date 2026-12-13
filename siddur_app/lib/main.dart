@@ -6,7 +6,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kosher_dart/kosher_dart.dart';
-import 'package:pdfx/pdfx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -83,11 +82,12 @@ class SiddurHomePage extends StatefulWidget {
   State<SiddurHomePage> createState() => _SiddurHomePageState();
 }
 
-class _SiddurHomePageState extends State<SiddurHomePage> {
+class _SiddurHomePageState extends State<SiddurHomePage> with WidgetsBindingObserver {
   static const Color _primaryColor = AppTheme.inkPrimary;
   static const Color _goldColor = AppTheme.accentLeather;
 
   bool isInIsrael = true;
+  bool _isWalledCity = false;
   bool isContinuousScroll = true;
   bool keepScreenAwake = true;
   bool _isDeveloperModeEnabled = false;
@@ -104,17 +104,34 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPreferences();
     _checkRemoteGateAndRefresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(PdfManager.syncSilentlyInBackground());
+      unawaited(_refreshZmanimOnly());
+    }
   }
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     final savedIsrael = prefs.getBool('isInIsrael') ?? true;
+    final city = await ZmanimService.getSelectedCity(defaultIsrael: savedIsrael);
+    final savedWalled = prefs.getBool('isWalledCity') ??
+        (city.id == 'jerusalem' || city.nameHe.contains('ירושלים'));
     final savedScroll = prefs.getBool('isContinuousScroll') ?? true;
     final savedAwake = prefs.getBool('keepScreenAwake') ?? true;
     final savedDev = prefs.getBool('isDeveloperModeEnabled') ?? false;
-    final city = await ZmanimService.getSelectedCity(defaultIsrael: savedIsrael);
     final notif = await NotificationService.loadSettings();
 
     final effectiveNow = testDate ?? DateTime.now();
@@ -122,6 +139,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
     if (!mounted) return;
     setState(() {
       isInIsrael = savedIsrael;
+      _isWalledCity = savedWalled;
       isContinuousScroll = savedScroll;
       keepScreenAwake = savedAwake;
       _isDeveloperModeEnabled = savedDev;
@@ -144,7 +162,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
   }
 
   Future<void> _checkRemoteGateAndRefresh() async {
-    await PdfManager.fetchManifest(forceRefresh: true);
+    await PdfManager.syncSilentlyInBackground(force: true);
     if (!mounted) return;
     if (PdfManager.isAppDisabled()) {
       setState(() {
@@ -178,6 +196,11 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
   Future<void> _handleIndexAction(SiddurIndexEntry entry) async {
     final effectiveNow = testDate ?? DateTime.now();
     final jCal = JewishCalendar.fromDateTime(effectiveNow)..inIsrael = isInIsrael;
+    final arvitCal = ChabadDates.effectiveArvitCalendar(
+      effectiveNow,
+      isInIsrael: isInIsrael,
+      isSimulated: testDate != null,
+    );
 
     void pushScreen(Widget screen) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
@@ -188,6 +211,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
         _logEvent('open_siddur_shacharit');
         pushScreen(SiddurScreen(
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
@@ -197,6 +221,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.birchotHashachar:
         pushScreen(SiddurScreen(
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isBirchotHashacharOnly: true,
           isContinuousScroll: isContinuousScroll,
@@ -207,6 +232,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
         _logEvent('open_siddur_mincha');
         pushScreen(SiddurScreen(
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isMincha: true,
           isContinuousScroll: isContinuousScroll,
@@ -220,9 +246,11 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           customTitle: 'תפילת ערבית',
           customPlaylist: PrayerEngine.generateArvitPlaylist(
             isInIsrael: isInIsrael,
+            isWalledCity: _isWalledCity,
             simulatedDate: testDate,
           ),
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
@@ -245,8 +273,10 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           customPlaylist: PrayerEngine.generateBirkatHamazonPlaylist(
             simulatedDate: testDate,
             isInIsrael: isInIsrael,
+            isWalledCity: _isWalledCity,
           ),
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
@@ -258,9 +288,11 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           customPlaylist: PrayerEngine.generateBirkatHamazonPlaylist(
             simulatedDate: testDate,
             isInIsrael: isInIsrael,
+            isWalledCity: _isWalledCity,
             startAtMeeinShalosh: true,
           ),
           isInIsrael: isInIsrael,
+          isWalledCity: _isWalledCity,
           simulatedDate: testDate,
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
@@ -271,6 +303,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           simulatedDate: testDate,
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
+          onOpenPersonalChaptersSettings: _showPersonalChaptersDialog,
         ));
         break;
       case SiddurActionType.tanya:
@@ -291,11 +324,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.kiddushLevana:
         pushScreen(SiddurScreen(
           customTitle: 'סדר קידוש לבנה',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.kiddushLevanaPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.kiddushLevanaPdf),
-            sectionLabel: 'סדר קידוש לבנה',
-          ),
+          customPlaylist: PrayerEngine.generateKiddushLevanaPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
@@ -303,12 +332,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.chanukahCandles:
         pushScreen(SiddurScreen(
           customTitle: 'הדלקת נרות חנוכה',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.chanukahPurimOmerPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.chanukahPurimOmerPdf),
-            sectionLabel: 'הדלקת נרות חנוכה',
-          ),
-          initialPage: 0,
+          customPlaylist: PrayerEngine.generateChanukahCandlesPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
@@ -316,26 +340,32 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.megillahBlessings:
         pushScreen(SiddurScreen(
           customTitle: 'ברכות מגילת אסתר',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.chanukahPurimOmerPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.chanukahPurimOmerPdf),
-            sectionLabel: 'ברכות המגילה ופורים',
-          ),
-          initialPage: 1,
+          customPlaylist: PrayerEngine.generateMegillahBlessingsPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
         break;
       case SiddurActionType.sefiratHaOmer:
-        final omerDay = ChabadDates.getOmerDay(jCal);
+        final omerDay = ChabadDates.getOmerDay(arvitCal);
         pushScreen(SiddurScreen(
           customTitle: omerDay > 0 ? 'ספירת העומר • יום $omerDay' : 'סדר ספירת העומר',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.chanukahPurimOmerPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.chanukahPurimOmerPdf),
-            sectionLabel: 'סדר ספירת העומר',
-          ),
-          initialPage: 2,
+          customPlaylist: PrayerEngine.generateSefiratHaOmerPlaylist(omerDay: omerDay),
+          isContinuousScroll: isContinuousScroll,
+          isDevMode: _isDeveloperModeEnabled,
+        ));
+        break;
+      case SiddurActionType.fastDaySelichot:
+        pushScreen(SiddurScreen(
+          customTitle: 'אבינו מלכנו וסליחות לתעניות',
+          customPlaylist: PrayerEngine.generateFastDaySelichotPlaylist(jCal),
+          isContinuousScroll: isContinuousScroll,
+          isDevMode: _isDeveloperModeEnabled,
+        ));
+        break;
+      case SiddurActionType.eruvTavshilin:
+        pushScreen(SiddurScreen(
+          customTitle: 'סדר עירוב תבשילין',
+          customPlaylist: PrayerEngine.generateEruvTavshilinPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
@@ -404,12 +434,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.netilatYadayim:
         pushScreen(SiddurScreen(
           customTitle: 'נטילת ידיים לסעודה וברכת המוציא',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.birchotHaNeheninPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.birchotHaNeheninPdf),
-            sectionLabel: 'נטילת ידיים והמוציא',
-          ),
-          initialPage: 2,
+          customPlaylist: PrayerEngine.generateNetilatYadayimPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
@@ -429,12 +454,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
       case SiddurActionType.kelMaleh:
         pushScreen(SiddurScreen(
           customTitle: 'אל מלא רחמים (אשכבה)',
-          customPlaylist: PrayerEngine.generateSimpleDocumentPlaylist(
-            SiddurCatalog.yahrzeitAshkavaPdf,
-            SiddurCatalog.pageCountFor(SiddurCatalog.yahrzeitAshkavaPdf),
-            sectionLabel: 'אל מלא רחמים',
-          ),
-          initialPage: 5,
+          customPlaylist: PrayerEngine.generateKelMalehPlaylist(),
           isContinuousScroll: isContinuousScroll,
           isDevMode: _isDeveloperModeEnabled,
         ));
@@ -509,9 +529,14 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
 
     final effectiveNow = testDate ?? DateTime.now();
     final jCal = JewishCalendar.fromDateTime(effectiveNow)..inIsrael = isInIsrael;
+    final arvitCal = ChabadDates.effectiveArvitCalendar(
+      effectiveNow,
+      isInIsrael: isInIsrael,
+      isSimulated: testDate != null,
+    );
     final hebrewDate = ChabadDates.formatHebrewDateFull(jCal);
     final parasha = getUpcomingParashaData(effectiveNow, isInIsrael: isInIsrael);
-    final reminders = ChabadDates.getDailyHalachicReminders(jCal);
+    final reminders = ChabadDates.getDailyHalachicReminders(jCal, isWalledCity: _isWalledCity);
     final tanyaPortion = TanyaData.getPortionForDate(jCal);
     final nextZman = (_todayZmanim?.isFromWeb == true)
         ? _todayZmanim!.getNextUpcomingZman(DateTime.now())
@@ -578,6 +603,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           await _refreshZmanimOnly();
         },
         child: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
           children: [
             // כרטיס הלכה וזמנים יומי מרוכז
@@ -663,7 +689,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                 ),
                 _buildPrayerCard(
                   title: 'ערבית',
-                  subtitle: ChabadDates.getOmerDay(jCal) > 0
+                  subtitle: ChabadDates.getOmerDay(arvitCal) > 0
                       ? 'כולל ספירת העומר'
                       : (effectiveNow.weekday == DateTime.saturday ? 'כולל אתה חוננתנו' : 'תפילת ערבית לחול'),
                   isHighlighted: recommended == 'arvit',
@@ -675,7 +701,9 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                   title: 'ברכת המזון',
                   subtitle: ChabadDates.isYaalehVeYavo(jCal)
                       ? 'עם יעלה ויבוא'
-                      : (ChabadDates.isAlHaNisim(jCal) ? 'עם על הנסים' : 'סדר ברכת המזון המלא'),
+                      : (ChabadDates.isAlHaNisim(jCal, isWalledCity: _isWalledCity)
+                          ? 'עם על הנסים'
+                          : 'סדר ברכת המזון המלא'),
                   secondaryChipLabel: 'מעין שלוש',
                   onTap: () => _openAction(SiddurActionType.birkatHamazon),
                   onSecondaryTap: () => _openAction(SiddurActionType.meeinShalosh),
@@ -1241,6 +1269,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
               ),
               child: ListView(
                 controller: scrollController,
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
                 children: [
                   Center(
@@ -1269,6 +1298,17 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                       await _refreshZmanimOnly();
                     },
                   ),
+                  if (isInIsrael)
+                    SwitchListTile(
+                      title: const Text('עיר מוקפת חומה (ירושלים — שושן פורים)'),
+                      value: _isWalledCity,
+                      activeTrackColor: _goldColor,
+                      onChanged: (v) async {
+                        setState(() => _isWalledCity = v);
+                        setSheetState(() {});
+                        await _saveBoolPref('isWalledCity', v);
+                      },
+                    ),
                   SwitchListTile(
                     title: const Text('גלילה רציפה אנכית בסידור'),
                     subtitle: const Text('כבוי = דפדוף עמוד-אחר-עמוד עם זום'),
@@ -1300,7 +1340,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                     },
                   ),
                   SwitchListTile(
-                    title: const Text('לכלול פרקי תהילים דאלול–תשרי בשחרית'),
+                    title: const Text('לכלול ג׳ פרקי אלול–תשרי בשחרית (בעונתם בלבד)'),
                     value: PersonalChaptersManager.includeElulInShacharit,
                     activeTrackColor: _goldColor,
                     onChanged: (v) async {
@@ -1314,6 +1354,19 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                     subtitle: Text('${PersonalChaptersManager.getChapters().length} מוגדרים'),
                     trailing: const Icon(Icons.chevron_left),
                     onTap: () => _showPersonalChaptersDialog(),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.drag_indicator, color: _primaryColor),
+                    title: const Text('סדר אמירת תהילים בסיום התפילה (גרירה)'),
+                    subtitle: Text(
+                      PersonalChaptersManager.shacharitTehillimOrder
+                          .map((b) => TehillimOrderBlock.titleFor(b))
+                          .join(' ← '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => _showReorderTehillimDialog(onSaved: () => setSheetState(() {})),
                   ),
 
                   const Divider(height: 24),
@@ -1435,32 +1488,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                     },
                   ),
 
-                  const Divider(height: 24),
-                  _sectionHeader('ספרי אופליין ועדכונים מרחוק'),
-                  FutureBuilder<int>(
-                    future: PdfManager.countAvailableLocally(),
-                    builder: (ctx, snap) => ListTile(
-                      leading: const Icon(Icons.offline_pin, color: _primaryColor),
-                      title: const Text('הורד את כל הספרים לשימוש ללא אינטרנט'),
-                      subtitle: Text('זמינים במכשיר כעת: ${snap.data ?? "..."} מתוך ${PdfManager.pdfFiles.length} קבצים'),
-                      trailing: const Icon(Icons.download),
-                      onTap: () => _downloadAllOfflineDialog(ctx, setSheetState),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.sync, color: _primaryColor),
-                    title: const Text('סנכרן הקדשות ועדכוני סידור מהענן'),
-                    onTap: () async {
-                      await PdfManager.fetchManifest(forceRefresh: true);
-                      await PdfManager.checkForUpdates();
-                      if (ctx.mounted) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(content: Text('ההקדשות והגרסאות עודכנו מהענן')),
-                        );
-                      }
-                    },
-                  ),
-
                   if (isFirebaseAvailable) ...[
                     const Divider(height: 24),
                     _sectionHeader('חשבון אופציונלי'),
@@ -1547,55 +1574,85 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
     );
   }
 
-  Future<void> _downloadAllOfflineDialog(BuildContext sheetCtx, StateSetter setSheetState) async {
-    String status = 'מתחיל הורדה...';
-    double prog = 0.0;
-    bool started = false;
+  void _showReorderTehillimDialog({VoidCallback? onSaved}) {
+    final currentOrder = List<String>.from(PersonalChaptersManager.shacharitTehillimOrder);
 
-    await showDialog(
+    showDialog(
       context: context,
-      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          if (!started) {
-            started = true;
-            PdfManager.downloadAllMissingNow(
-              onFileProgress: (completed, total, title) {
-                if (ctx.mounted) {
-                  setDlgState(() {
-                    status = 'מוריד ($completed/$total): $title';
-                    prog = completed / total;
-                  });
-                }
-              },
-            ).then((_) {
-              if (ctx.mounted) Navigator.pop(ctx);
-              setSheetState(() {});
-            }).catchError((e) {
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('שגיאה בהורדה: $e')),
-                );
-              }
-            });
-          }
-
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text('הכנת ספרים לאופליין'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
+        builder: (ctx, setDlgState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('סדר אמירת תהילים בתפילה'),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 290,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(status),
-                  const SizedBox(height: 14),
-                  LinearProgressIndicator(value: prog > 0 ? prog : null, color: _goldColor),
+                  const Text(
+                    'גרור למעלה או למטה כדי לקבוע מה נאמר קודם בסיום שחרית (ברירת מחדל: פרק הרבי לפני היומי, ופרקים אישיים אחרי):',
+                    style: TextStyle(fontSize: 12.5, color: AppTheme.inkSecondary),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      itemCount: currentOrder.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        setDlgState(() {
+                          final moved = currentOrder.removeAt(oldIndex);
+                          currentOrder.insert(newIndex, moved);
+                        });
+                      },
+                      itemBuilder: (ctx, index) {
+                        final block = currentOrder[index];
+                        return Card(
+                          key: ValueKey('tehillim_order_$block'),
+                          margin: const EdgeInsets.only(bottom: 6),
+                          child: ListTile(
+                            dense: true,
+                            leading: ReorderableDragStartListener(
+                              index: index,
+                              child: const Icon(Icons.drag_handle, color: _primaryColor),
+                            ),
+                            title: Text(
+                              TehillimOrderBlock.titleFor(block),
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                            ),
+                            trailing: Text('${index + 1}', style: const TextStyle(color: AppTheme.inkMuted)),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
-          );
-        },
+            actions: [
+              TextButton(
+                onPressed: () {
+                  setDlgState(() {
+                    currentOrder
+                      ..clear()
+                      ..addAll(TehillimOrderBlock.defaultOrder);
+                  });
+                },
+                child: const Text('איפוס'),
+              ),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('ביטול')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
+                onPressed: () async {
+                  await PersonalChaptersManager.saveShacharitTehillimOrder(currentOrder);
+                  onSaved?.call();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('שמור'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1633,6 +1690,11 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
                     ),
                     const Spacer(),
+                    IconButton(
+                      tooltip: 'סדר התהילים מול היומי',
+                      icon: const Icon(Icons.swap_vert, color: _primaryColor),
+                      onPressed: () => _showReorderTehillimDialog(),
+                    ),
                     ElevatedButton.icon(
                       icon: const Icon(Icons.add, size: 18),
                       label: const Text('הוסף'),
@@ -1641,16 +1703,38 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
+                const Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'ניתן לגרור כדי לשנות סדר. פרק הרבי שליט״א נאמר לפני היומי והאישיים אחריו.',
+                    style: TextStyle(fontSize: 12, color: AppTheme.inkSecondary),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Expanded(
-                  child: ListView.builder(
+                  child: ReorderableListView.builder(
+                    buildDefaultDragHandles: false,
+                    physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                     itemCount: items.length,
+                    onReorderItem: (oldIndex, newIndex) async {
+                      final reordered = List<PersonalChapterItem>.from(items);
+                      final moved = reordered.removeAt(oldIndex);
+                      reordered.insert(newIndex, moved);
+                      await PersonalChaptersManager.saveChapters(reordered);
+                      setSheetState(() {});
+                    },
                     itemBuilder: (ctx, i) {
                       final item = items[i];
                       final chs = item.getChaptersForDate(now, jCal);
                       return Card(
+                        key: ValueKey('personal_ch_${item.id}'),
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
+                          leading: ReorderableDragStartListener(
+                            index: i,
+                            child: const Icon(Icons.drag_handle, color: AppTheme.inkMuted),
+                          ),
                           title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                           subtitle: Text('פרק להיום: ${chs.join(" ו-")}'),
                           trailing: Row(
@@ -1835,12 +1919,16 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
 
                   if (mode == 'hebrew_bday') {
                     final age = int.tryParse(valueController.text.trim()) ?? 0;
+                    final currentHebYear = (JewishCalendar.fromDateTime(testDate ?? DateTime.now())
+                          ..inIsrael = isInIsrael)
+                        .getJewishYear();
                     item = PersonalChapterItem(
                       id: id,
                       name: name,
                       hebrewBirthDay: selectedHebDay,
                       hebrewBirthMonth: selectedHebMonth,
                       fixedAge: age.clamp(0, 149),
+                      referenceHebrewYear: currentHebYear,
                     );
                   } else if (mode == 'gregorian_bday' && selectedBirthDate != null) {
                     item = PersonalChapterItem(id: id, name: name, birthDate: selectedBirthDate);
@@ -1864,86 +1952,6 @@ class _SiddurHomePageState extends State<SiddurHomePage> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class PdfViewerScreen extends StatefulWidget {
-  final String title;
-  final String filePath;
-  final bool isContinuousScroll;
-  final bool isDevMode;
-
-  const PdfViewerScreen({
-    super.key,
-    required this.title,
-    required this.filePath,
-    this.isContinuousScroll = true,
-    this.isDevMode = false,
-  });
-
-  @override
-  State<PdfViewerScreen> createState() => _PdfViewerScreenState();
-}
-
-class _PdfViewerScreenState extends State<PdfViewerScreen> {
-  int _currentPage = 1;
-  PdfController? _pdfController;
-  String? _errorMsg;
-
-  @override
-  void initState() {
-    super.initState();
-    _initDoc();
-  }
-
-  Future<void> _initDoc() async {
-    try {
-      final path = await PdfManager.getPdfPath(widget.filePath);
-      final doc = PdfDocument.openFile(path);
-      if (!mounted) return;
-      setState(() {
-        _pdfController = PdfController(document: doc);
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorMsg = 'לא ניתן לטעון את המסמך: $e');
-    }
-  }
-
-  @override
-  void dispose() {
-    _pdfController?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.appBarParchment,
-        foregroundColor: AppTheme.inkPrimary,
-        title: Text(widget.title),
-      ),
-      body: _errorMsg != null
-          ? Center(child: Text(_errorMsg!))
-          : _pdfController == null
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    Expanded(
-                      child: PdfView(
-                        controller: _pdfController!,
-                        scrollDirection: widget.isContinuousScroll ? Axis.vertical : Axis.horizontal,
-                        onPageChanged: (p) => setState(() => _currentPage = p),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom + 8, top: 6),
-                      child: Text('עמוד $_currentPage'),
-                    ),
-                  ],
-                ),
     );
   }
 }

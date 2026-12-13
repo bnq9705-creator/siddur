@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:kosher_dart/kosher_dart.dart';
 
 import 'app_theme.dart';
+import 'chabad_dates.dart';
 import 'compass_screen.dart';
 import 'prayer_engine.dart';
 import 'siddur_catalog.dart';
@@ -31,11 +33,19 @@ class MiscScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = simulatedDate ?? DateTime.now();
+    final jCal = JewishCalendar.fromDateTime(now)..inIsrael = isInIsrael;
+    final eveningCal = ChabadDates.effectiveArvitCalendar(
+      now,
+      isInIsrael: isInIsrael,
+      isSimulated: simulatedDate != null,
+    );
+    final omerDay = ChabadDates.getOmerDay(eveningCal);
+
     final items = <_MiscTileItem>[
       _MiscTileItem(
         title: 'זמני היום (אדמו״ר הזקן)',
         subtitle: 'עלות, ק"ש, חצות, שקיעה ונרות',
-        icon: Icons.access_time_filled,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -49,7 +59,6 @@ class MiscScreen extends StatelessWidget {
       _MiscTileItem(
         title: 'תניא יומי (חת״ת)',
         subtitle: 'ע"פ מורה שיעור החסידי מי"ט כסלו',
-        icon: Icons.auto_stories,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
@@ -63,7 +72,6 @@ class MiscScreen extends StatelessWidget {
       _MiscTileItem(
         title: 'מצפן תפילה (ירושלים / 770)',
         subtitle: 'איתור כיוון מדויק למקום המקדש ול-770',
-        icon: Icons.explore,
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const CompassScreen()),
@@ -71,68 +79,91 @@ class MiscScreen extends StatelessWidget {
       ),
       _MiscTileItem(
         title: 'סדר קידוש לבנה',
-        subtitle: 'ברכת הלבנה ופסוקי השמירה',
-        icon: Icons.brightness_3,
-        onTap: () => _openDoc(context, 'סדר קידוש לבנה', SiddurCatalog.kiddushLevanaPdf),
+        subtitle: 'ברכת הלבנה ופסוקי השמירה (ממוקד)',
+        onTap: () => _openPlaylist(context, 'סדר קידוש לבנה', PrayerEngine.generateKiddushLevanaPlaylist()),
       ),
       _MiscTileItem(
-        title: 'חנוכה, מגילה וספירת העומר',
-        subtitle: 'ברכות הדלקה, ברכות המגילה ונוסח העומר',
-        icon: Icons.local_fire_department_outlined,
-        onTap: () => _openDoc(context, 'מועדים: חנוכה, מגילה והעומר', SiddurCatalog.chanukahPurimOmerPdf),
+        title: 'הדלקת נרות חנוכה',
+        subtitle: 'דינים, ברכות ההדלקה והנרות הללו',
+        onTap: () => _openPlaylist(context, 'הדלקת נרות חנוכה', PrayerEngine.generateChanukahCandlesPlaylist()),
+      ),
+      _MiscTileItem(
+        title: 'ברכות מגילת אסתר',
+        subtitle: 'דיני המגילה, ברכות לפני ואחרי ושושנת יעקב',
+        onTap: () => _openPlaylist(context, 'ברכות מגילת אסתר', PrayerEngine.generateMegillahBlessingsPlaylist()),
+      ),
+      _MiscTileItem(
+        title: 'סדר ספירת העומר',
+        subtitle: omerDay > 0 ? 'מוכוון ליום $omerDay לעומר כולל למנצח ואנא בכח' : 'כוונת הספירה, ברכה וכל מ״ט ימי העומר',
+        onTap: () => _openPlaylist(
+          context,
+          omerDay > 0 ? 'ספירת העומר • יום $omerDay' : 'סדר ספירת העומר',
+          PrayerEngine.generateSefiratHaOmerPlaylist(omerDay: omerDay),
+        ),
+      ),
+      _MiscTileItem(
+        title: 'אבינו מלכנו וסליחות לתעניות',
+        subtitle: 'אבינו מלכנו הארוך (עשי״ת ותענית) וסליחות לצומות',
+        onTap: () => _openPlaylist(
+          context,
+          'אבינו מלכנו וסליחות לתעניות',
+          PrayerEngine.generateFastDaySelichotPlaylist(jCal),
+        ),
       ),
       _MiscTileItem(
         title: 'הלל ומוסף לראש חודש',
         subtitle: 'נוסח הלל ומוסף ראש חודש מלא',
-        icon: Icons.star_outline,
         onTap: () => _openDoc(context, 'הלל ומוסף לראש חודש', SiddurCatalog.roshChodeshPdf),
       ),
       _MiscTileItem(
         title: 'מוסף חול המועד והושענות',
         subtitle: 'תפילות חוה"מ פסח וסוכות וסדר הושענות',
-        icon: Icons.park_outlined,
         onTap: () => _showCholHaMoedChooser(context),
       ),
       _MiscTileItem(
         title: 'שבע ברכות וברכת אירוסין',
         subtitle: 'נוסח מלא לחופה ולסעודת חתן וכלה',
-        icon: Icons.favorite_border,
         onTap: () => _openDoc(context, 'שבע ברכות וברכת אירוסין', SiddurCatalog.shevaBrachotPdf),
       ),
       _MiscTileItem(
         title: 'ברכות הנהנין ונטילת ידים',
         subtitle: 'לוח ודיני ברכות על מאכל, משקה וריח',
-        icon: Icons.bakery_dining_outlined,
         onTap: () => _openDoc(context, 'סדר ברכת הנהנין', SiddurCatalog.birchotHaNeheninPdf),
+      ),
+      _MiscTileItem(
+        title: 'סדר עירוב תבשילין',
+        subtitle: 'נוסח ודיני עירוב כשיו״ט סמוך לשבת',
+        onTap: () => _openPlaylist(context, 'סדר עירוב תבשילין', PrayerEngine.generateEruvTavshilinPlaylist()),
       ),
       _MiscTileItem(
         title: 'לימוד יארצייט ואל מלא רחמים',
         subtitle: 'משניות לאבל, תנא דבי אליהו, אשכבה וקדיש',
-        icon: Icons.flare_outlined,
         onTap: () => _openDoc(context, 'סדר לימוד ואשכבה ליארצייט', SiddurCatalog.yahrzeitAshkavaPdf),
       ),
       _MiscTileItem(
         title: 'תפילת הדרך',
         subtitle: 'נוסח תפילת הדרך ושש זכירות',
-        icon: Icons.directions_car_outlined,
-        onTap: () => _openSinglePage(
+        onTap: () => _openPlaylist(
           context,
           'תפילת הדרך',
-          SiddurCatalog.baseShacharitPdf,
-          81,
-          note: 'תפילת הדרך מופיעה בראש העמוד ולאחריה ג׳ תנועות ושש זכירות',
+          const [
+            PrayerPage(
+              pdfAssetPath: SiddurCatalog.baseShacharitPdf,
+              pageNumber: 81,
+              sectionLabel: 'תפילת הדרך',
+              skipInstruction: 'תפילת הדרך בראש העמוד ולאחריה ג׳ תנועות ושש זכירות',
+            ),
+          ],
         ),
       ),
       _MiscTileItem(
         title: 'הגדה של פסח',
         subtitle: 'נוסח האריז״ל ורבינו הזקן לפסח ולהכנה',
-        icon: Icons.menu_book_outlined,
         onTap: () => _openDoc(context, 'הגדה של פסח', SiddurCatalog.haggadahPdf),
       ),
       _MiscTileItem(
         title: 'מפתח הסידור המלא',
         subtitle: 'חיפוש מהיר בכל חלקי הסידור והברכות',
-        icon: Icons.search,
         onTap: () {
           if (onSelectIndexEntry != null) {
             Navigator.push(
@@ -167,6 +198,7 @@ class MiscScreen extends StatelessWidget {
           foregroundColor: _primaryColor,
         ),
         body: ListView.separated(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           padding: const EdgeInsets.all(16),
           itemCount: items.length,
           separatorBuilder: (context, index) => const SizedBox(height: 8),
@@ -235,26 +267,13 @@ class MiscScreen extends StatelessWidget {
     );
   }
 
-  void _openSinglePage(
-    BuildContext context,
-    String title,
-    String assetPath,
-    int page, {
-    String? note,
-  }) {
+  void _openPlaylist(BuildContext context, String title, List<PrayerPage> playlist) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => SiddurScreen(
           customTitle: title,
-          customPlaylist: [
-            PrayerPage(
-              pdfAssetPath: assetPath,
-              pageNumber: page,
-              sectionLabel: title,
-              skipInstruction: note,
-            ),
-          ],
+          customPlaylist: playlist,
           isContinuousScroll: isContinuousScroll,
           isDevMode: isDevMode,
           isInIsrael: isInIsrael,
@@ -268,39 +287,42 @@ class MiscScreen extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFFFCFBF8),
+      builder: (ctx) => Material(
+        color: AppTheme.bgParchment,
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'חול המועד',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: const Icon(Icons.menu_book, color: _goldColor),
-              title: const Text('מוסף לשלש רגלים (חול המועד)'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () {
-                Navigator.pop(ctx);
-                _openDoc(context, 'מוסף לחול המועד', SiddurCatalog.musafCholHaMoedPdf);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.park_outlined, color: _goldColor),
-              title: const Text('סדר הושענות והושענא רבה'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () {
-                Navigator.pop(ctx);
-                _openDoc(context, 'סדר הושענות והושענא רבה', SiddurCatalog.hoshanotPdf);
-              },
-            ),
-          ],
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'חול המועד',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.menu_book, color: _goldColor),
+                title: const Text('מוסף לשלש רגלים (חול המועד)'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _openDoc(context, 'מוסף לחול המועד', SiddurCatalog.musafCholHaMoedPdf);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.park_outlined, color: _goldColor),
+                title: const Text('סדר הושענות והושענא רבה'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _openDoc(context, 'סדר הושענות והושענא רבה', SiddurCatalog.hoshanotPdf);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -310,13 +332,11 @@ class MiscScreen extends StatelessWidget {
 class _MiscTileItem {
   final String title;
   final String subtitle;
-  final IconData icon;
   final VoidCallback onTap;
 
   const _MiscTileItem({
     required this.title,
     required this.subtitle,
-    required this.icon,
     required this.onTap,
   });
 }

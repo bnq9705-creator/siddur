@@ -45,6 +45,8 @@ enum SiddurActionType {
   roshChodeshHallelMusaf,
   musafCholHaMoed,
   hoshanot,
+  fastDaySelichot,
+  eruvTavshilin,
   shevaBrachot,
   birchotHaNehenin,
   netilatYadayim,
@@ -86,6 +88,7 @@ class SiddurCatalog {
   static const String roshChodeshPdf = 'assets/pdfs/rosh_chodesh.pdf';
   static const String torahReadingsPdf = 'assets/pdfs/torah_readings.pdf';
   static const String specialReadingsPdf = 'assets/pdfs/special_readings.pdf';
+  static const String taanitSelichotPdf = 'assets/pdfs/taanit_selichot.pdf';
   static const String tehillimPdf = 'assets/pdfs/tehillim.pdf';
   static const String tanyaPdf = 'assets/pdfs/tanya.pdf';
   static const String kiddushLevanaPdf = 'assets/pdfs/kiddush_levana.pdf';
@@ -113,6 +116,7 @@ class SiddurCatalog {
     'rosh_chodesh.pdf': 9,
     'sheva_brachot.pdf': 1,
     'special_readings.pdf': 35,
+    'taanit_selichot.pdf': 12,
     'tanya.pdf': 364,
     'tehillim.pdf': 173,
     'torah_readings.pdf': 24,
@@ -508,6 +512,26 @@ class SiddurCatalog {
       category: SiddurCategory.holidaysAndFast,
       action: SiddurActionType.shnaimMikraOrTorah,
       pdfFileName: 'torah_readings.pdf',
+    ),
+    SiddurIndexEntry(
+      id: 'fast_day_selichot',
+      title: 'אבינו מלכנו וסליחות לתעניות',
+      subtitle: 'אבינו מלכנו הארוך (עשי"ת ותענית) וסליחות י׳ בטבת, תענית אסתר וי״ז בתמוז',
+      searchKeywords: 'סליחות תענית צום עשרה בטבת תענית אסתר יז בתמוז אבינו מלכנו עשי"ת',
+      category: SiddurCategory.holidaysAndFast,
+      action: SiddurActionType.fastDaySelichot,
+      pdfFileName: 'taanit_selichot.pdf',
+      startPage: 1,
+    ),
+    SiddurIndexEntry(
+      id: 'eruv_tavshilin',
+      title: 'סדר עירוב תבשילין',
+      subtitle: 'כשחל יום טוב בערב שבת (רביעי-שישי / חמישי-שישי)',
+      searchKeywords: 'עירוב תבשילין עירוב ערב חג שבת',
+      category: SiddurCategory.holidaysAndFast,
+      action: SiddurActionType.eruvTavshilin,
+      pdfFileName: 'rosh_chodesh.pdf',
+      startPage: 9,
     ),
 
     // --- ברכות ואירועים ---

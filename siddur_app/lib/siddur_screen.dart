@@ -10,11 +10,13 @@ import 'app_theme.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
 import 'prayer_engine.dart';
+import 'smooth_pdf_reader.dart';
 import 'tehillim_screen.dart';
 import 'tzedakah_dialog.dart';
 
 class SiddurScreen extends StatefulWidget {
   final bool isInIsrael;
+  final bool isWalledCity;
   final DateTime? simulatedDate;
   final bool isBirchotHashacharOnly;
   final bool isContinuousScroll;
@@ -28,6 +30,7 @@ class SiddurScreen extends StatefulWidget {
   const SiddurScreen({
     super.key,
     this.isInIsrael = true,
+    this.isWalledCity = false,
     this.simulatedDate,
     this.isBirchotHashacharOnly = false,
     this.isContinuousScroll = true,
@@ -88,11 +91,13 @@ class _SiddurScreenState extends State<SiddurScreen> {
     if (widget.isMincha) {
       return PrayerEngine.generateMinchaPlaylist(
         isInIsrael: widget.isInIsrael,
+        isWalledCity: widget.isWalledCity,
         simulatedDate: widget.simulatedDate,
       );
     }
     return PrayerEngine.generateShacharitPlaylist(
       isInIsrael: widget.isInIsrael,
+      isWalledCity: widget.isWalledCity,
       simulatedDate: widget.simulatedDate,
     );
   }
@@ -131,7 +136,8 @@ class _SiddurScreenState extends State<SiddurScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
-      // חימום שאר המסמכים המצורפים ברקע בלי לעכב את עמוד א'
+      // חימום שאר המסמכים המצורפים והעמודים הקרובים ברקע בלי לעכב את עמוד א'
+      _prewarmNeighbors(_pageNotifier.value);
       final uniqueAssets = _playlist.map((p) => p.pdfAssetPath).toSet();
       unawaited(_warmUpDocuments(uniqueAssets));
 
@@ -262,12 +268,27 @@ class _SiddurScreenState extends State<SiddurScreen> {
     }
   }
 
+  void _prewarmNeighbors(int curIdx) {
+    if (_playlist.isEmpty) return;
+    for (final offset in [0, 1, 2, -1]) {
+      final i = curIdx + offset;
+      if (i >= 0 && i < _playlist.length) {
+        final item = _playlist[i];
+        final key = '${item.pdfAssetPath}::${item.pageNumber}';
+        if (!_pageCache.containsKey(key) && !_pendingRenders.containsKey(key)) {
+          unawaited(_renderPage(item));
+        }
+      }
+    }
+  }
+
   void _onScrollChanged() {
     if (!widget.isContinuousScroll || !_scrollController.hasClients || _playlist.isEmpty) return;
     final idx = (_scrollController.offset / _itemExtent).round().clamp(0, _playlist.length - 1);
     if (idx != _pageNotifier.value) {
       _pageNotifier.value = idx;
       _saveBookmark(idx);
+      _prewarmNeighbors(idx);
     }
   }
 
@@ -564,42 +585,31 @@ class _SiddurScreenState extends State<SiddurScreen> {
   }
 
   Widget _buildReader() {
-    if (widget.isContinuousScroll) {
-      return LayoutBuilder(
-        builder: (ctx, constraints) {
-          _itemExtent = (constraints.maxWidth * 1.50).clamp(420.0, 1100.0);
-          return ListView.builder(
-            controller: _scrollController,
-            cacheExtent: _itemExtent * 1.5,
-            itemCount: _playlist.length,
-            itemExtent: _itemExtent,
-            itemBuilder: (ctx, idx) => _buildPageWidget(_playlist[idx]),
-          );
-        },
-      );
-    }
-
-    return PageView.builder(
-      controller: _pageController,
+    return SmoothPdfReader(
+      isContinuousScroll: widget.isContinuousScroll,
       itemCount: _playlist.length,
+      scrollController: _scrollController,
+      pageController: _pageController,
+      onItemExtentResolved: (ext) => _itemExtent = ext,
       onPageChanged: (idx) {
         _pageNotifier.value = idx;
         _saveBookmark(idx);
+        _prewarmNeighbors(idx);
       },
-      itemBuilder: (ctx, idx) => ZoomablePageWrapper(
-        child: _buildPageWidget(_playlist[idx]),
-      ),
+      itemBuilder: (ctx, idx, debounce) => _buildPageWidget(_playlist[idx], debounce: debounce),
     );
   }
 
-  Widget _buildPageWidget(PrayerPage item) {
+  Widget _buildPageWidget(PrayerPage item, {bool debounce = false}) {
     final key = '${item.pdfAssetPath}::${item.pageNumber}';
     return PdfPageTile(
-      key: ValueKey(key),
+      key: ValueKey('$key::${item.fadeTopFraction}::${item.fadeBottomFraction}'),
       cacheKey: key,
       getCachedBytes: (k) => _pageCache[k],
       renderPage: () => _renderPage(item),
-      debounce: widget.isContinuousScroll,
+      debounce: debounce,
+      fadeTopFraction: item.fadeTopFraction,
+      fadeBottomFraction: item.fadeBottomFraction,
     );
   }
 

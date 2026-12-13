@@ -11,6 +11,7 @@ import 'app_theme.dart';
 import 'chabad_dates.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
+import 'smooth_pdf_reader.dart';
 import 'tanya_data.dart';
 
 class TanyaScreen extends StatefulWidget {
@@ -403,33 +404,39 @@ class _TanyaScreenState extends State<TanyaScreen> {
     final pages = _portion.relevantPdfPages;
     return Container(
       color: Colors.white,
-      child: SingleChildScrollView(
-        controller: _scopedScrollController,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildCompactSheetHeading(),
-            if (_portion.footnote != null)
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppTheme.sandCard,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.borderSand),
+      child: InteractiveViewer(
+        minScale: 1.0,
+        maxScale: 3.5,
+        panEnabled: true,
+        child: SingleChildScrollView(
+          controller: _scopedScrollController,
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildCompactSheetHeading(),
+              if (_portion.footnote != null)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppTheme.sandCard,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.borderSand),
+                  ),
+                  child: Text(
+                    _portion.footnote!,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _primaryColor),
+                  ),
                 ),
-                child: Text(
-                  _portion.footnote!,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _primaryColor),
+              for (final pdfPage in pages)
+                AspectRatio(
+                  aspectRatio: _tanyaPageAspect,
+                  child: _buildScopedPageWithFade(pdfPage),
                 ),
-              ),
-            for (final pdfPage in pages)
-              AspectRatio(
-                aspectRatio: _tanyaPageAspect,
-                child: _buildScopedPageWithFade(pdfPage),
-              ),
-            _buildDailyFooter(bottomPad),
-          ],
+              _buildDailyFooter(bottomPad),
+            ],
+          ),
         ),
       ),
     );
@@ -614,30 +621,22 @@ class _TanyaScreenState extends State<TanyaScreen> {
   }
 
   Widget _buildFullBookReader() {
-    if (widget.isContinuousScroll) {
-      return LayoutBuilder(
-        builder: (ctx, constraints) {
-          _itemExtent = (constraints.maxWidth * 1.50).clamp(420.0, 1100.0);
-          return ListView.builder(
-            controller: _scrollController,
-            cacheExtent: _itemExtent * 1.5,
-            itemCount: _totalPages,
-            itemExtent: _itemExtent,
-            itemBuilder: (ctx, i) => _buildRawPageTile(i + 1, debounce: true),
-          );
-        },
-      );
-    }
-
-    return PageView.builder(
-      controller: _pageController,
+    return SmoothPdfReader(
+      isContinuousScroll: widget.isContinuousScroll,
       itemCount: _totalPages,
-      onPageChanged: (idx) => _fullBookPageNotifier.value = idx + 1,
-      itemBuilder: (ctx, i) => InteractiveViewer(
-        minScale: 1.0,
-        maxScale: 4.0,
-        child: _buildRawPageTile(i + 1, debounce: false),
-      ),
+      scrollController: _scrollController,
+      pageController: _pageController,
+      onItemExtentResolved: (ext) => _itemExtent = ext,
+      onPageChanged: (idx) {
+        _fullBookPageNotifier.value = idx + 1;
+        for (final off in [1, 2, -1]) {
+          final p = idx + 1 + off;
+          if (p >= 1 && p <= _totalPages && !_pageCache.containsKey(p)) {
+            _renderPdfPage(p);
+          }
+        }
+      },
+      itemBuilder: (ctx, i, debounce) => _buildRawPageTile(i + 1, debounce: debounce),
     );
   }
 

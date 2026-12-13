@@ -51,7 +51,7 @@ class DedicationConfig {
     this.title = 'הקדשה וזכות התפילה בסידור',
     this.subtitle = 'לעילוי נשמת, לרפואה שלימה, להצלחה או להוספת הקדשות',
     this.body =
-        'ניתן להקדיש דפים מהסידור, פרקי תהילים או שיעורי תניא לעילוי נשמת יקיריכם, לרפואה שלימה או להצלחה.\n\nהקדשות ותוכן האפליקציה מתעדכנים מרחוק באופן שוטף ללא צורך בעדכון מהחנות.',
+        'ניתן להקדיש דפים מהסידור, פרקי תהילים או שיעורי תניא לעילוי נשמת יקיריכם, לרפואה שלימה או להצלחה.',
     this.contactEmail = 'kokiyechi@gmail.com',
     this.emailSubject = 'הקדשה או פנייה - סידור תהלת ה׳',
     this.whatsappUrl = '',
@@ -168,9 +168,10 @@ class PdfManager {
     'musaf_chol_hamoed.pdf',
     'hoshanot.pdf',
     'haggadah.pdf',
+    'taanit_selichot.pdf',
   };
 
-  /// כל הקבצים הנתמכים בסידור המלא (18 מודולים)
+  /// כל הקבצים הנתמכים בסידור המלא (19 מודולים)
   static const List<String> pdfFiles = [
     '02_shacharit_chol.pdf',
     '03_mincha_chol.pdf',
@@ -184,6 +185,7 @@ class PdfManager {
     'chanukah_purim_omer.pdf',
     'torah_readings.pdf',
     'special_readings.pdf',
+    'taanit_selichot.pdf',
     'tehillim.pdf',
     'tanya.pdf',
     'birchot_hanehenin.pdf',
@@ -206,6 +208,7 @@ class PdfManager {
     'yahrzeit_ashkava.pdf',
     'torah_readings.pdf',
     'special_readings.pdf',
+    'taanit_selichot.pdf',
     'musaf_chol_hamoed.pdf',
     'hoshanot.pdf',
     'birchot_hanehenin.pdf',
@@ -227,6 +230,7 @@ class PdfManager {
     'chanukah_purim_omer.pdf': 'חנוכה, מגילה וספירת העומר',
     'torah_readings.pdf': 'קריאת התורה לשני וחמישי',
     'special_readings.pdf': 'קריאות התורה למועדים ותעניות',
+    'taanit_selichot.pdf': 'אבינו מלכנו וסליחות לתעניות',
     'tehillim.pdf': 'ספר תהילים המלא',
     'tanya.pdf': 'ספר התניא — לקוטי אמרים',
     'birchot_hanehenin.pdf': 'ברכות הנהנין ונטילת ידים',
@@ -392,6 +396,22 @@ class PdfManager {
       await _ensureBundledExtracted(fileName);
     }
   }
+
+  static Future<void> syncSilentlyInBackground({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force &&
+        _lastSilentSync != null &&
+        now.difference(_lastSilentSync!) < const Duration(minutes: 15)) {
+      return;
+    }
+    _lastSilentSync = now;
+    try {
+      await fetchManifest(forceRefresh: true);
+      await checkForUpdates();
+    } catch (_) {}
+  }
+
+  static DateTime? _lastSilentSync;
 
   /// בדיקת עדכונים מהשרת + חילוץ קבצי הליבה מהבאנדל + הורדת קבצים נדרשים ברקע
   static void startBackgroundDownloadQueue() {

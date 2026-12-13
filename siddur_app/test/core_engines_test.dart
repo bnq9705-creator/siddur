@@ -398,8 +398,8 @@ void main() {
       expect(cfg.tzedakah.donateUrl, 'https://example.org/tzedakah');
     });
 
-    test('All 18 PDFs are bundled in assets/pdfs/, valid in size, and catalog startPages fit page counts', () {
-      expect(PdfManager.bundledPdfFiles.length, 18);
+    test('All 19 PDFs are bundled in assets/pdfs/, valid in size, and catalog startPages fit page counts', () {
+      expect(PdfManager.bundledPdfFiles.length, 19);
       for (final fileName in PdfManager.bundledPdfFiles) {
         final f = File('assets/pdfs/$fileName');
         expect(f.existsSync(), isTrue, reason: 'Missing bundled PDF: $fileName');

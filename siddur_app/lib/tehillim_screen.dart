@@ -13,6 +13,7 @@ import 'chabad_dates.dart';
 import 'pdf_manager.dart';
 import 'pdf_page_tile.dart';
 import 'personal_chapters_manager.dart';
+import 'smooth_pdf_reader.dart';
 import 'tehillim_data.dart';
 
 enum TehillimMode {
@@ -30,6 +31,7 @@ class TehillimScreen extends StatefulWidget {
   final int? initialChapter;
   final TehillimMode? initialMode;
   final bool autoOpenSelection;
+  final VoidCallback? onOpenPersonalChaptersSettings;
 
   const TehillimScreen({
     super.key,
@@ -39,6 +41,7 @@ class TehillimScreen extends StatefulWidget {
     this.initialChapter,
     this.initialMode,
     this.autoOpenSelection = false,
+    this.onOpenPersonalChaptersSettings,
   });
 
   @override
@@ -68,7 +71,6 @@ class _TehillimScreenState extends State<TehillimScreen> {
   String? _errorMsg;
   bool _keepAwake = true;
   bool _isShortMonthCombinedDay29 = false;
-  bool _isMenuExpanded = true;
 
   final Map<int, Uint8List> _pageCache = {};
   final Map<int, Future<Uint8List?>> _pendingRenders = {};
@@ -89,7 +91,11 @@ class _TehillimScreenState extends State<TehillimScreen> {
     _selectedChapter = widget.initialChapter ?? 20;
 
     if (widget.initialMode != null) {
-      _currentMode = widget.initialMode!;
+      if (widget.initialMode == TehillimMode.elulTishrei && !isElulTishreiPeriod(_jCal)) {
+        _currentMode = TehillimMode.monthly;
+      } else {
+        _currentMode = widget.initialMode!;
+      }
     } else if (widget.initialChapter != null) {
       _currentMode = TehillimMode.byChapter;
     } else {
@@ -125,7 +131,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
       PdfDocument doc;
       try {
         doc = await PdfDocument.openFile(localPath);
-      } catch (openErr) {
+      } catch (_) {
         localPath = await PdfManager.forceReExtractOrDownload(
           'tehillim.pdf',
           onProgress: (p) {
@@ -144,11 +150,12 @@ class _TehillimScreenState extends State<TehillimScreen> {
         _document = doc;
         _isLoading = false;
       });
+      _prewarmNeighbors(0);
 
       if (widget.autoOpenSelection) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _currentMode == TehillimMode.byChapter) {
-            _openFullChapterPicker();
+          if (mounted) {
+            _openTehillimNestedMenu(initialLevel: _currentMode == TehillimMode.byChapter ? 'books' : null);
           }
         });
       }
@@ -175,7 +182,6 @@ class _TehillimScreenState extends State<TehillimScreen> {
       case TehillimMode.monthly:
         final base = tehillimMap[_selectedMonthDay];
         if (base != null) addUnique(base);
-        // תיקון מרכזי: בחודש בן 29 יום אומרים ביום כ"ט גם את שיעור יום ל'!
         if (_selectedMonthDay == 29 &&
             _jCal.getJewishDayOfMonth() == 29 &&
             _jCal.getDaysInJewishMonth() == 29) {
@@ -205,11 +211,8 @@ class _TehillimScreenState extends State<TehillimScreen> {
             if (info != null) addUnique(info.pages);
           }
         } else {
-          // מחוץ לאלול-תשרי מציג ברירת מחדל "לדוד ה' אורי" (כ"ז) + כ'
-          for (final ch in [27]) {
-            final info = tehillimChaptersMap[ch];
-            if (info != null) addUnique(info.pages);
-          }
+          final info = tehillimChaptersMap[27];
+          if (info != null) addUnique(info.pages);
         }
         break;
 
@@ -227,8 +230,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
           final allPages = PersonalChaptersManager.getShacharitPersonalPages(_effectiveNow, _jCal);
           addUnique(allPages);
           if (pages.isEmpty) {
-            final rebbeChapters = getRebbeChapters(_effectiveNow, _jCal);
-            for (final ch in rebbeChapters) {
+            for (final ch in getRebbeChapters(_effectiveNow, _jCal)) {
               final info = tehillimChaptersMap[ch];
               if (info != null) addUnique(info.pages);
             }
@@ -251,6 +253,10 @@ class _TehillimScreenState extends State<TehillimScreen> {
       }
     });
 
+    if (_document != null) {
+      _prewarmNeighbors(_pageNotifier.value);
+    }
+
     if (resetIndex) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -263,11 +269,25 @@ class _TehillimScreenState extends State<TehillimScreen> {
     }
   }
 
+  void _prewarmNeighbors(int curIdx) {
+    if (_playlistPages.isEmpty || _document == null) return;
+    for (final off in [0, 1, 2, -1]) {
+      final i = curIdx + off;
+      if (i >= 0 && i < _playlistPages.length) {
+        final p = _playlistPages[i];
+        if (!_pageCache.containsKey(p) && !_pendingRenders.containsKey(p)) {
+          unawaited(_renderPdfPage(p));
+        }
+      }
+    }
+  }
+
   void _onScrollChanged() {
     if (!widget.isContinuousScroll || !_scrollController.hasClients || _playlistPages.isEmpty) return;
     final idx = (_scrollController.offset / _itemExtent).round().clamp(0, _playlistPages.length - 1);
     if (idx != _pageNotifier.value) {
       _pageNotifier.value = idx;
+      _prewarmNeighbors(idx);
     }
   }
 
@@ -276,6 +296,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
     final target = idx.clamp(0, _playlistPages.length - 1);
     final prev = _pageNotifier.value;
     _pageNotifier.value = target;
+    _prewarmNeighbors(target);
     if (widget.isContinuousScroll) {
       if (_scrollController.hasClients) {
         final offset = target * _itemExtent;
@@ -356,20 +377,17 @@ class _TehillimScreenState extends State<TehillimScreen> {
         final rangeText = (chList != null && chList.isNotEmpty)
             ? 'פרקים ${tehillimChaptersMap[chList.first]?.hebrewNumber ?? chList.first}–${tehillimChaptersMap[chList.last]?.hebrewNumber ?? chList.last}'
             : '';
-        return 'תהילים חודשי • יום $hebDay${rangeText.isNotEmpty ? ' ($rangeText)' : ''}';
+        return 'חודשי • יום $hebDay${rangeText.isNotEmpty ? ' ($rangeText)' : ''}';
       case TehillimMode.weekly:
         const days = ['', 'ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
         final dayName = days[_selectedWeekDay.clamp(1, 7)];
-        return 'תהילים יומי בשבוע • יום $dayName';
+        return 'שבועי • יום $dayName';
       case TehillimMode.byChapter:
         final info = tehillimChaptersMap[_selectedChapter];
-        return 'תהילים פרק ${info?.hebrewNumber ?? _selectedChapter}';
+        return 'פרק ${info?.hebrewNumber ?? _selectedChapter} ($_selectedChapter)';
       case TehillimMode.elulTishrei:
         final list = getElulTishreiChapters(_jCal);
-        if (list.isEmpty) {
-          return 'תהילים אלול–תשרי (מזמור לדוד ה׳ אורי)';
-        }
-        return 'פרקי אלול–תשרי להיום (${list.length} פרקים)';
+        return 'אלול–תשרי (${list.length} פרקים)';
       case TehillimMode.personal:
         if (_selectedPersonalId != null) {
           final found = PersonalChaptersManager.getChapters()
@@ -378,75 +396,341 @@ class _TehillimScreenState extends State<TehillimScreen> {
           if (found.isNotEmpty) {
             final item = found.first;
             final chs = item.getChaptersForDate(_effectiveNow, _jCal);
-            return '${item.name} (פרק ${chs.join(", ")})';
+            final hebList = chs.map((c) => tehillimChaptersMap[c]?.hebrewNumber ?? '$c').join(', ');
+            return '${item.name} ($hebList)';
           }
         }
-        return 'פרקים אישיים ותהילים לרבי';
+        final rebbeChs = getRebbeChapters(_effectiveNow, _jCal);
+        final rebbeHeb = tehillimChaptersMap[rebbeChs.first]?.hebrewNumber ?? '${rebbeChs.first}';
+        return 'פרק הרבי ($rebbeHeb) ואישיים';
     }
   }
 
-  void _openFullChapterPicker() {
+  /// תפריט בתוך תפריט לבחירת סוג הלימוד והפרקים בתהילים
+  void _openTehillimNestedMenu({String? initialLevel}) {
+    String? level = initialLevel; // null | 'monthly' | 'personal' | 'books' | 'chapters_grid' | 'weekly'
+    int? selectedBookStart;
+    int? selectedBookEnd;
+    String selectedBookTitle = 'כל הפרקים (א׳–ק״נ)';
     String searchQuery = '';
+
+    const books = [
+      (title: 'ספר ראשון', range: 'פרקים א׳–מ״א (1–41)', start: 1, end: 41),
+      (title: 'ספר שני', range: 'פרקים מ״ב–ע״ב (42–72)', start: 42, end: 72),
+      (title: 'ספר שלישי', range: 'פרקים ע״ג–פ״ט (73–89)', start: 73, end: 89),
+      (title: 'ספר רביעי', range: 'פרקים צ׳–ק״ו (90–106)', start: 90, end: 106),
+      (title: 'ספר חמישי', range: 'פרקים ק״ז–ק״נ (107–150)', start: 107, end: 150),
+    ];
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
-          final entries = tehillimChaptersMap.values.where((info) {
-            if (searchQuery.trim().isEmpty) return true;
-            final q = searchQuery.trim();
-            return info.chapter.toString().contains(q) ||
-                info.hebrewNumber.replaceAll('"', '').replaceAll("'", '').contains(
-                      q.replaceAll('"', '').replaceAll("'", ''),
-                    );
-          }).toList();
+          final rebbeCh = getRebbeChapters(_effectiveNow, _jCal).first;
+          final rebbeHeb = tehillimChaptersMap[rebbeCh]?.hebrewNumber ?? '$rebbeCh';
+          final todayMonthHeb = ChabadDates.formatDayOfMonthHeb(_jCal.getJewishDayOfMonth());
+          final showElul = isElulTishreiPeriod(_jCal);
 
-          return Container(
-            height: MediaQuery.of(ctx).size.height * 0.78,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFCFBF8),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
+          String sheetTitle() {
+            switch (level) {
+              case 'monthly':
+                return 'תהילים חודשי (לפי יום בחודש)';
+              case 'personal':
+                return 'פרק הרבי ופרקים אישיים';
+              case 'books':
+                return 'בחירה לפי חמישה ספרי תהילים';
+              case 'chapters_grid':
+                return selectedBookTitle;
+              case 'weekly':
+                return 'חלוקה שבועית';
+              default:
+                return 'בחר מסלול בתהילים';
+            }
+          }
+
+          void goBack() {
+            setModalState(() {
+              if (level == 'chapters_grid') {
+                level = 'books';
+              } else {
+                level = null;
+              }
+            });
+          }
+
+          Widget buildRootMenu() {
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
               children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+                _nestedMenuTile(
+                  title: 'שיעור יומי בחודש',
+                  subtitle: 'היום: יום $todayMonthHeb • לבחירת כל יום בחודש (א׳–ל׳)',
+                  trailingText: 'א׳–ל׳',
+                  isSelected: _currentMode == TehillimMode.monthly,
+                  onTap: () => setModalState(() => level = 'monthly'),
                 ),
+                const SizedBox(height: 8),
+                _nestedMenuTile(
+                  title: 'פרק הרבי ופרקים אישיים',
+                  subtitle: 'פרק הרבי שליט״א ($rebbeHeb) ופרקי בני הבית',
+                  trailingText: rebbeHeb,
+                  isSelected: _currentMode == TehillimMode.personal,
+                  onTap: () => setModalState(() => level = 'personal'),
+                ),
+                const SizedBox(height: 8),
+                _nestedMenuTile(
+                  title: 'לפי ספר ופרק (א׳–ק״נ)',
+                  subtitle: 'חמשת ספרי תהילים, פרקים נבחרים וחיפוש פרק',
+                  trailingText: 'ה׳ ספרים',
+                  isSelected: _currentMode == TehillimMode.byChapter,
+                  onTap: () => setModalState(() => level = 'books'),
+                ),
+                const SizedBox(height: 8),
+                _nestedMenuTile(
+                  title: 'חלוקה שבועית',
+                  subtitle: 'ליום ראשון עד שבת לפי חלוקת ימי השבוע',
+                  isSelected: _currentMode == TehillimMode.weekly,
+                  onTap: () => setModalState(() => level = 'weekly'),
+                ),
+                if (showElul) ...[
+                  const SizedBox(height: 8),
+                  _nestedMenuTile(
+                    title: 'פרקי אלול–תשרי להיום',
+                    subtitle: 'מנהג חב״ד מראש חודש אלול עד יום כיפור (${getElulTishreiChapters(_jCal).length} פרקים)',
+                    isSelected: _currentMode == TehillimMode.elulTishrei,
+                    onTap: () {
+                      setState(() => _currentMode = TehillimMode.elulTishrei);
+                      _rebuildPlaylist(resetIndex: true);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ],
+            );
+          }
+
+          Widget buildMonthlySubmenu() {
+            return Column(
+              children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                  child: Row(
-                    children: [
-                      const Text(
-                        'בחירת פרק תהילים (א׳–ק״נ)',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _primaryColor),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _primaryColor,
+                        side: const BorderSide(color: AppTheme.borderSand),
+                        backgroundColor: AppTheme.sandCard,
                       ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
+                      onPressed: () {
+                        setState(() {
+                          _currentMode = TehillimMode.monthly;
+                          _selectedMonthDay = _jCal.getJewishDayOfMonth();
+                        });
+                        _rebuildPlaylist(resetIndex: true);
+                        Navigator.pop(ctx);
+                      },
+                      child: Text('פתח שיעור היום (יום $todayMonthHeb)'),
+                    ),
                   ),
                 ),
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 5,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 1.25,
+                    ),
+                    itemCount: 30,
+                    itemBuilder: (_, i) {
+                      final d = i + 1;
+                      final sel = _currentMode == TehillimMode.monthly && _selectedMonthDay == d;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          setState(() {
+                            _currentMode = TehillimMode.monthly;
+                            _selectedMonthDay = d;
+                          });
+                          _rebuildPlaylist(resetIndex: true);
+                          Navigator.pop(ctx);
+                        },
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: sel ? _primaryColor : Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: sel ? _primaryColor : AppTheme.borderWarm),
+                          ),
+                          child: Text(
+                            ChabadDates.formatDayOfMonthHeb(d),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: sel ? Colors.white : _primaryColor,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          }
+
+          Widget buildPersonalSubmenu() {
+            final items = PersonalChaptersManager.getChapters();
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              children: [
+                _nestedMenuTile(
+                  title: 'כל הפרקים יחד (פרק הרבי ואישיים)',
+                  subtitle: 'רצף הפרקים המוגדר לאמירה בסיום התפילה',
+                  isSelected: _currentMode == TehillimMode.personal && _selectedPersonalId == null,
+                  onTap: () {
+                    setState(() {
+                      _currentMode = TehillimMode.personal;
+                      _selectedPersonalId = null;
+                    });
+                    _rebuildPlaylist(resetIndex: true);
+                    Navigator.pop(ctx);
+                  },
+                ),
+                const SizedBox(height: 8),
+                ...items.map((item) {
+                  final chs = item.getChaptersForDate(_effectiveNow, _jCal);
+                  final hebNums = chs.map((c) => tehillimChaptersMap[c]?.hebrewNumber ?? '$c').join(', ');
+                  final sel = _currentMode == TehillimMode.personal && _selectedPersonalId == item.id;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _nestedMenuTile(
+                      title: item.name,
+                      subtitle: 'פרק להיום: $hebNums (${chs.join(", ")})',
+                      trailingText: hebNums,
+                      isSelected: sel,
+                      onTap: () {
+                        setState(() {
+                          _currentMode = TehillimMode.personal;
+                          _selectedPersonalId = item.id;
+                        });
+                        _rebuildPlaylist(resetIndex: true);
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                  );
+                }),
+                if (widget.onOpenPersonalChaptersSettings != null) ...[
+                  const SizedBox(height: 6),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _primaryColor,
+                      side: const BorderSide(color: AppTheme.borderWarm),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      widget.onOpenPersonalChaptersSettings!();
+                    },
+                    child: const Text('ניהול והוספת פרקים אישיים'),
+                  ),
+                ],
+              ],
+            );
+          }
+
+          Widget buildBooksSubmenu() {
+            const popular = [20, 23, 27, 91, 100, 121, 130, 145];
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              children: [
+                const Text(
+                  'קפיצה מהירה לפרקים נבחרים',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppTheme.inkSecondary),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final ch in popular)
+                      ActionChip(
+                        backgroundColor: AppTheme.sandCard,
+                        label: Text(
+                          'פרק ${tehillimChaptersMap[ch]?.hebrewNumber ?? ch}',
+                          style: const TextStyle(color: _primaryColor, fontWeight: FontWeight.w600, fontSize: 12),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _currentMode = TehillimMode.byChapter;
+                            _selectedChapter = ch;
+                          });
+                          _rebuildPlaylist(resetIndex: true);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _nestedMenuTile(
+                  title: 'כל הפרקים (חיפוש לפי שם או מספר)',
+                  subtitle: 'א׳–ק״נ (1–150)',
+                  onTap: () => setModalState(() {
+                    selectedBookStart = 1;
+                    selectedBookEnd = 150;
+                    selectedBookTitle = 'כל הפרקים (א׳–ק״נ)';
+                    searchQuery = '';
+                    level = 'chapters_grid';
+                  }),
+                ),
+                const SizedBox(height: 8),
+                for (final b in books) ...[
+                  _nestedMenuTile(
+                    title: b.title,
+                    subtitle: b.range,
+                    onTap: () => setModalState(() {
+                      selectedBookStart = b.start;
+                      selectedBookEnd = b.end;
+                      selectedBookTitle = '${b.title} (${b.range})';
+                      searchQuery = '';
+                      level = 'chapters_grid';
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            );
+          }
+
+          Widget buildChaptersGrid() {
+            final start = selectedBookStart ?? 1;
+            final end = selectedBookEnd ?? 150;
+            final entries = tehillimChaptersMap.values.where((info) {
+              if (info.chapter < start || info.chapter > end) return false;
+              if (searchQuery.trim().isEmpty) return true;
+              final q = searchQuery.trim();
+              return info.chapter.toString().contains(q) ||
+                  info.hebrewNumber.replaceAll('"', '').replaceAll("'", '').contains(
+                        q.replaceAll('"', '').replaceAll("'", ''),
+                      );
+            }).toList();
+
+            return Column(
+              children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextField(
                     textDirection: TextDirection.rtl,
                     decoration: InputDecoration(
-                      hintText: 'חפש לפי אותיות או מספר (למשל: כ, 20, כג, צא)...',
+                      hintText: 'חפש לפי אותיות או מספר (למשל: קכה, 20, צא)...',
                       prefixIcon: const Icon(Icons.search),
                       filled: true,
                       fillColor: Colors.white,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppTheme.borderWarm),
                       ),
                     ),
                     onChanged: (v) => setModalState(() => searchQuery = v),
@@ -455,7 +739,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
                 const SizedBox(height: 10),
                 Expanded(
                   child: GridView.builder(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 4,
                       crossAxisSpacing: 8,
@@ -463,10 +747,9 @@ class _TehillimScreenState extends State<TehillimScreen> {
                       childAspectRatio: 1.55,
                     ),
                     itemCount: entries.length,
-                    itemBuilder: (ctx, i) {
+                    itemBuilder: (_, i) {
                       final info = entries[i];
-                      final isSelected = _currentMode == TehillimMode.byChapter &&
-                          _selectedChapter == info.chapter;
+                      final sel = _currentMode == TehillimMode.byChapter && _selectedChapter == info.chapter;
                       return InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () {
@@ -479,11 +762,9 @@ class _TehillimScreenState extends State<TehillimScreen> {
                         },
                         child: Container(
                           decoration: BoxDecoration(
-                            color: isSelected ? _primaryColor : Colors.white,
+                            color: sel ? _primaryColor : Colors.white,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected ? _primaryColor : const Color(0xFFE0D7C6),
-                            ),
+                            border: Border.all(color: sel ? _primaryColor : AppTheme.borderWarm),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -493,14 +774,14 @@ class _TehillimScreenState extends State<TehillimScreen> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15,
-                                  color: isSelected ? Colors.white : _primaryColor,
+                                  color: sel ? Colors.white : _primaryColor,
                                 ),
                               ),
                               Text(
                                 '${info.chapter}',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: isSelected ? Colors.white70 : Colors.grey.shade600,
+                                  color: sel ? Colors.white70 : AppTheme.inkSecondary,
                                 ),
                               ),
                             ],
@@ -511,9 +792,173 @@ class _TehillimScreenState extends State<TehillimScreen> {
                   ),
                 ),
               ],
+            );
+          }
+
+          Widget buildWeeklySubmenu() {
+            const dayNames = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+            return ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              itemCount: 7,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (_, i) {
+                final d = i + 1;
+                final sel = _currentMode == TehillimMode.weekly && _selectedWeekDay == d;
+                return _nestedMenuTile(
+                  title: 'יום ${dayNames[i]}',
+                  subtitle: 'סדר תהילים ליום ${dayNames[i]} בשבוע',
+                  isSelected: sel,
+                  onTap: () {
+                    setState(() {
+                      _currentMode = TehillimMode.weekly;
+                      _selectedWeekDay = d;
+                    });
+                    _rebuildPlaylist(resetIndex: true);
+                    Navigator.pop(ctx);
+                  },
+                );
+              },
+            );
+          }
+
+          Widget content() {
+            switch (level) {
+              case 'monthly':
+                return buildMonthlySubmenu();
+              case 'personal':
+                return buildPersonalSubmenu();
+              case 'books':
+                return buildBooksSubmenu();
+              case 'chapters_grid':
+                return buildChaptersGrid();
+              case 'weekly':
+                return buildWeeklySubmenu();
+              default:
+                return buildRootMenu();
+            }
+          }
+
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: Material(
+              color: AppTheme.bgParchment,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.78,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.borderSand,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                      child: Row(
+                        children: [
+                          if (level != null)
+                            IconButton(
+                              icon: const Icon(Icons.arrow_forward, color: _primaryColor),
+                              tooltip: 'חזרה לתפריט הראשי',
+                              onPressed: goBack,
+                            )
+                          else
+                            const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              sheetTitle(),
+                              style: const TextStyle(
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.bold,
+                                color: _primaryColor,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close, color: AppTheme.inkSecondary),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    const SizedBox(height: 8),
+                    Expanded(child: content()),
+                  ],
+                ),
+              ),
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _nestedMenuTile({
+    required String title,
+    required String subtitle,
+    String? trailingText,
+    bool isSelected = false,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected ? AppTheme.sandCard : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? _goldColor : AppTheme.borderWarm,
+            width: isSelected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: _primaryColor),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: AppTheme.inkSecondary),
+                  ),
+                ],
+              ),
+            ),
+            if (trailingText != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.bgParchment,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.borderWarm),
+                ),
+                child: Text(
+                  trailingText,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: _goldColor),
+                ),
+              ),
+            ],
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_left, color: AppTheme.inkMuted),
+          ],
+        ),
       ),
     );
   }
@@ -614,14 +1059,9 @@ class _TehillimScreenState extends State<TehillimScreen> {
           ),
           actions: [
             IconButton(
-              icon: Icon(_isMenuExpanded ? Icons.expand_less : Icons.tune),
-              tooltip: 'אפשרויות בחירה',
-              onPressed: () => setState(() => _isMenuExpanded = !_isMenuExpanded),
-            ),
-            IconButton(
-              icon: const Icon(Icons.search),
-              tooltip: 'בחירת פרק 1–150',
-              onPressed: _openFullChapterPicker,
+              icon: const Icon(Icons.tune),
+              tooltip: 'בחירת מסלול ופרקים',
+              onPressed: () => _openTehillimNestedMenu(),
             ),
             IconButton(
               icon: const Icon(Icons.flag_outlined),
@@ -636,7 +1076,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
                 ? _buildErrorView()
                 : Column(
                     children: [
-                      if (_isMenuExpanded) _buildTopControlStrip(),
+                      _buildCompactSelectorBar(),
                       if (_isShortMonthCombinedDay29)
                         Container(
                           width: double.infinity,
@@ -658,6 +1098,89 @@ class _TehillimScreenState extends State<TehillimScreen> {
         bottomNavigationBar: (!_isLoading && _errorMsg == null && _playlistPages.isNotEmpty)
             ? _buildBottomBar(bottomPadding)
             : null,
+      ),
+    );
+  }
+
+  Widget _buildCompactSelectorBar() {
+    final canStep = _currentMode == TehillimMode.monthly ||
+        _currentMode == TehillimMode.byChapter ||
+        _currentMode == TehillimMode.weekly;
+
+    void stepDelta(int delta) {
+      setState(() {
+        if (_currentMode == TehillimMode.monthly) {
+          _selectedMonthDay = ((_selectedMonthDay - 1 + delta) % 30 + 30) % 30 + 1;
+        } else if (_currentMode == TehillimMode.weekly) {
+          _selectedWeekDay = ((_selectedWeekDay - 1 + delta) % 7 + 7) % 7 + 1;
+        } else if (_currentMode == TehillimMode.byChapter) {
+          _selectedChapter = ((_selectedChapter - 1 + delta) % 150 + 150) % 150 + 1;
+        }
+      });
+      _rebuildPlaylist(resetIndex: true);
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: const BoxDecoration(
+        color: AppTheme.bgParchment,
+        border: Border(bottom: BorderSide(color: AppTheme.borderWarm)),
+      ),
+      child: Row(
+        children: [
+          if (canStep)
+            InkWell(
+              onTap: () => stepDelta(-1),
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.chevron_right, size: 20, color: _primaryColor),
+              ),
+            ),
+          Expanded(
+            child: InkWell(
+              onTap: () => _openTehillimNestedMenu(),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.borderWarm),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _modeHeadline(),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: _primaryColor,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'בחירה ▾',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _goldColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (canStep)
+            InkWell(
+              onTap: () => stepDelta(1),
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.chevron_left, size: 20, color: _primaryColor),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -721,310 +1244,29 @@ class _TehillimScreenState extends State<TehillimScreen> {
     );
   }
 
-  Widget _buildTopControlStrip() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                _modeChip('יומי בחודש', TehillimMode.monthly, Icons.calendar_today),
-                const SizedBox(width: 8),
-                _modeChip('לפי פרק', TehillimMode.byChapter, Icons.menu_book),
-                const SizedBox(width: 8),
-                _modeChip('אישיים והרבי', TehillimMode.personal, Icons.person_outline),
-                const SizedBox(width: 8),
-                _modeChip('שבועי', TehillimMode.weekly, Icons.date_range),
-                const SizedBox(width: 8),
-                _modeChip('אלול–תשרי', TehillimMode.elulTishrei, Icons.star_border),
-              ],
-            ),
-          ),
-          _buildSubSelectorBar(),
-        ],
-      ),
-    );
-  }
-
-  Widget _modeChip(String label, TehillimMode mode, IconData icon) {
-    final selected = _currentMode == mode;
-    return ChoiceChip(
-      avatar: Icon(icon, size: 15, color: selected ? Colors.white : _primaryColor),
-      label: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: selected ? FontWeight.bold : FontWeight.w500,
-          color: selected ? Colors.white : _primaryColor,
-        ),
-      ),
-      selected: selected,
-      selectedColor: _primaryColor,
-      backgroundColor: const Color(0xFFF3EFE6),
-      onSelected: (_) {
-        setState(() {
-          _currentMode = mode;
-          if (mode != TehillimMode.personal) _selectedPersonalId = null;
-        });
-        _rebuildPlaylist(resetIndex: true);
-      },
-    );
-  }
-
-  Widget _buildSubSelectorBar() {
-    switch (_currentMode) {
-      case TehillimMode.monthly:
-        return SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 12, left: 12, bottom: 8),
-            itemCount: 30,
-            separatorBuilder: (context, index) => const SizedBox(width: 6),
-            itemBuilder: (ctx, i) {
-              final d = i + 1;
-              final selected = _selectedMonthDay == d;
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  setState(() => _selectedMonthDay = d);
-                  _rebuildPlaylist(resetIndex: true);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected ? _goldColor : const Color(0xFFF6F4EE),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    ChabadDates.formatDayOfMonthHeb(d),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? Colors.white : _primaryColor,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-
-      case TehillimMode.weekly:
-        const dayNames = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'שבת'];
-        return SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 12, left: 12, bottom: 8),
-            itemCount: 7,
-            separatorBuilder: (context, index) => const SizedBox(width: 6),
-            itemBuilder: (ctx, i) {
-              final d = i + 1;
-              final selected = _selectedWeekDay == d;
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  setState(() => _selectedWeekDay = d);
-                  _rebuildPlaylist(resetIndex: true);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected ? _goldColor : const Color(0xFFF6F4EE),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'יום ${dayNames[i]}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? Colors.white : _primaryColor,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-
-      case TehillimMode.byChapter:
-        const popularChapters = [1, 20, 23, 27, 91, 100, 119, 121, 130, 145, 150];
-        return SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 12, left: 12, bottom: 8),
-            children: [
-              InkWell(
-                onTap: _openFullChapterPicker,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  margin: const EdgeInsets.only(left: 6),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.apps, size: 14, color: _primaryColor),
-                      SizedBox(width: 4),
-                      Text('כל הפרקים', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _primaryColor)),
-                    ],
-                  ),
-                ),
-              ),
-              ...popularChapters.map((ch) {
-                final selected = _selectedChapter == ch;
-                final heb = tehillimChaptersMap[ch]?.hebrewNumber ?? '$ch';
-                return Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      setState(() => _selectedChapter = ch);
-                      _rebuildPlaylist(resetIndex: true);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? _goldColor : const Color(0xFFF6F4EE),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        'פרק $heb',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: selected ? Colors.white : _primaryColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        );
-
-      case TehillimMode.personal:
-        final items = PersonalChaptersManager.getChapters();
-        return SizedBox(
-          height: 38,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 12, left: 12, bottom: 8),
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    setState(() => _selectedPersonalId = null);
-                    _rebuildPlaylist(resetIndex: true);
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: _selectedPersonalId == null ? _goldColor : const Color(0xFFF6F4EE),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'כל הפרקים יחד',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: _selectedPersonalId == null ? Colors.white : _primaryColor,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              ...items.map((item) {
-                final selected = _selectedPersonalId == item.id;
-                final chs = item.getChaptersForDate(_effectiveNow, _jCal);
-                return Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      setState(() => _selectedPersonalId = item.id);
-                      _rebuildPlaylist(resetIndex: true);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? _goldColor : const Color(0xFFF6F4EE),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${item.name} (${chs.join("+")})',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: selected ? Colors.white : _primaryColor,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-        );
-
-      case TehillimMode.elulTishrei:
-        return const SizedBox.shrink();
-    }
-  }
-
   Widget _buildPdfBody() {
-    if (widget.isContinuousScroll) {
-      return LayoutBuilder(
-        builder: (ctx, constraints) {
-          _itemExtent = (constraints.maxWidth * 1.50).clamp(420.0, 1100.0);
-          return ListView.builder(
-            controller: _scrollController,
-            cacheExtent: _itemExtent * 1.5,
-            itemCount: _playlistPages.length,
-            itemExtent: _itemExtent,
-            itemBuilder: (ctx, idx) => _buildPageWidget(_playlistPages[idx]),
-          );
-        },
-      );
-    }
-
-    return PageView.builder(
-      controller: _pageController,
+    return SmoothPdfReader(
+      isContinuousScroll: widget.isContinuousScroll,
       itemCount: _playlistPages.length,
-      onPageChanged: (idx) => _pageNotifier.value = idx,
-      itemBuilder: (ctx, idx) => _ZoomableTehillimPage(
-        child: _buildPageWidget(_playlistPages[idx]),
-      ),
+      scrollController: _scrollController,
+      pageController: _pageController,
+      onItemExtentResolved: (ext) => _itemExtent = ext,
+      onPageChanged: (idx) {
+        _pageNotifier.value = idx;
+        _prewarmNeighbors(idx);
+      },
+      itemBuilder: (ctx, idx, debounce) => _buildPageWidget(_playlistPages[idx], debounce: debounce),
     );
   }
 
-  Widget _buildPageWidget(int pageNumber) {
+  Widget _buildPageWidget(int pageNumber, {bool debounce = false}) {
     final key = 'tehillim_$pageNumber';
     return PdfPageTile(
       key: ValueKey(key),
       cacheKey: key,
       getCachedBytes: (_) => _pageCache[pageNumber],
       renderPage: () => _renderPdfPage(pageNumber),
-      debounce: widget.isContinuousScroll,
+      debounce: debounce,
     );
   }
 
@@ -1040,70 +1282,41 @@ class _TehillimScreenState extends State<TehillimScreen> {
         builder: (ctx, curIdx, _) => SizedBox(
           height: 52,
           child: Row(
-          children: [
-            IconButton(
-              icon: const Icon(Icons.chevron_right, color: _primaryColor),
-              tooltip: 'עמוד קודם',
-              onPressed: curIdx > 0 ? () => _jumpToPlaylistIndex(curIdx - 1) : null,
-            ),
-            Text(
-              '${curIdx + 1} / ${_playlistPages.length}',
-              textDirection: TextDirection.ltr,
-              style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
-            ),
-            if (_playlistPages.length > 1)
-              Expanded(
-                child: Slider(
-                  value: curIdx.toDouble(),
-                  min: 0,
-                  max: (_playlistPages.length - 1).toDouble(),
-                  activeColor: _goldColor,
-                  inactiveColor: Colors.grey.shade300,
-                  onChanged: (v) => _jumpToPlaylistIndex(v.round(), animate: false),
-                ),
-              )
-            else
-              const Spacer(),
-            IconButton(
-              icon: const Icon(Icons.chevron_left, color: _primaryColor),
-              tooltip: 'עמוד הבא',
-              onPressed: curIdx < _playlistPages.length - 1
-                  ? () => _jumpToPlaylistIndex(curIdx + 1)
-                  : null,
-            ),
-          ],
-        ),
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_right, color: _primaryColor),
+                tooltip: 'עמוד קודם',
+                onPressed: curIdx > 0 ? () => _jumpToPlaylistIndex(curIdx - 1) : null,
+              ),
+              Text(
+                '${curIdx + 1} / ${_playlistPages.length}',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
+              ),
+              if (_playlistPages.length > 1)
+                Expanded(
+                  child: Slider(
+                    value: curIdx.toDouble(),
+                    min: 0,
+                    max: (_playlistPages.length - 1).toDouble(),
+                    activeColor: _goldColor,
+                    inactiveColor: Colors.grey.shade300,
+                    onChanged: (v) => _jumpToPlaylistIndex(v.round(), animate: false),
+                  ),
+                )
+              else
+                const Spacer(),
+              IconButton(
+                icon: const Icon(Icons.chevron_left, color: _primaryColor),
+                tooltip: 'עמוד הבא',
+                onPressed: curIdx < _playlistPages.length - 1
+                    ? () => _jumpToPlaylistIndex(curIdx + 1)
+                    : null,
+              ),
+            ],
+          ),
         ),
       ),
-    );
-  }
-}
-
-class _ZoomableTehillimPage extends StatefulWidget {
-  final Widget child;
-  const _ZoomableTehillimPage({required this.child});
-
-  @override
-  State<_ZoomableTehillimPage> createState() => _ZoomableTehillimPageState();
-}
-
-class _ZoomableTehillimPageState extends State<_ZoomableTehillimPage>
-    with SingleTickerProviderStateMixin {
-  final TransformationController _controller = TransformationController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return InteractiveViewer(
-      transformationController: _controller,
-      minScale: 1.0,
-      maxScale: 4.0,
-      child: widget.child,
     );
   }
 }

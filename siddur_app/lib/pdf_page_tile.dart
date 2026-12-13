@@ -8,6 +8,8 @@ class PdfPageTile extends StatefulWidget {
   final Uint8List? Function(String key) getCachedBytes;
   final Future<Uint8List?> Function() renderPage;
   final bool debounce;
+  final double fadeTopFraction;
+  final double fadeBottomFraction;
 
   const PdfPageTile({
     super.key,
@@ -15,6 +17,8 @@ class PdfPageTile extends StatefulWidget {
     required this.getCachedBytes,
     required this.renderPage,
     this.debounce = true,
+    this.fadeTopFraction = 0.0,
+    this.fadeBottomFraction = 1.0,
   });
 
   @override
@@ -61,7 +65,7 @@ class _PdfPageTileState extends State<PdfPageTile> {
     if (!widget.debounce) {
       _startRender();
     } else {
-      _debounceTimer = Timer(const Duration(milliseconds: 65), _startRender);
+      _debounceTimer = Timer(const Duration(milliseconds: 24), _startRender);
     }
   }
 
@@ -105,26 +109,39 @@ class _PdfPageTileState extends State<PdfPageTile> {
   Widget build(BuildContext context) {
     final bytes = _bytes ?? widget.getCachedBytes(widget.cacheKey);
     if (bytes != null) {
+      final hasFade = widget.fadeTopFraction > 0.01 || widget.fadeBottomFraction < 0.99;
+      final img = Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        filterQuality: FilterQuality.medium,
+      );
+
       return Container(
         color: Colors.white,
         alignment: Alignment.center,
-        child: Image.memory(
-          bytes,
-          fit: BoxFit.contain,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-        ),
+        child: hasFade
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  img,
+                  IgnorePointer(
+                    child: CustomPaint(
+                      painter: _SectionFadePainter(
+                        fadeTop: widget.fadeTopFraction.clamp(0.0, 1.0),
+                        fadeBottom: widget.fadeBottomFraction.clamp(0.0, 1.0),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : img,
       );
     }
 
     if (_failed) {
       return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.grey.shade200),
-        ),
+        color: Colors.white,
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -147,16 +164,45 @@ class _PdfPageTileState extends State<PdfPageTile> {
       );
     }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: const Center(
-        child: CircularProgressIndicator(color: _goldColor),
+    return const DecoratedBox(
+      decoration: BoxDecoration(color: Colors.white),
+      child: Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2.2, color: _goldColor),
+        ),
       ),
     );
+  }
+}
+
+class _SectionFadePainter extends CustomPainter {
+  final double fadeTop;
+  final double fadeBottom;
+
+  const _SectionFadePainter({
+    required this.fadeTop,
+    required this.fadeBottom,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.78)
+      ..style = PaintingStyle.fill;
+
+    if (fadeTop > 0.01) {
+      canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height * fadeTop), paint);
+    }
+    if (fadeBottom < 0.99) {
+      final yBot = size.height * fadeBottom;
+      canvas.drawRect(Rect.fromLTWH(0, yBot, size.width, size.height - yBot), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SectionFadePainter oldDelegate) {
+    return fadeTop != oldDelegate.fadeTop || fadeBottom != oldDelegate.fadeBottom;
   }
 }
