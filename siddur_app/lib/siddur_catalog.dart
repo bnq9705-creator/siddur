@@ -452,7 +452,7 @@ class SiddurCatalog {
       category: SiddurCategory.holidaysAndFast,
       action: SiddurActionType.chanukahCandles,
       pdfFileName: 'chanukah_purim_omer.pdf',
-      startPage: 1,
+      startPage: 3,
     ),
     SiddurIndexEntry(
       id: 'megillah',
@@ -462,7 +462,7 @@ class SiddurCatalog {
       category: SiddurCategory.holidaysAndFast,
       action: SiddurActionType.megillahBlessings,
       pdfFileName: 'chanukah_purim_omer.pdf',
-      startPage: 2,
+      startPage: 3,
     ),
     SiddurIndexEntry(
       id: 'sefirat_haomer',
@@ -472,7 +472,7 @@ class SiddurCatalog {
       category: SiddurCategory.holidaysAndFast,
       action: SiddurActionType.sefiratHaOmer,
       pdfFileName: 'chanukah_purim_omer.pdf',
-      startPage: 3,
+      startPage: 5,
     ),
     SiddurIndexEntry(
       id: 'musaf_chol_hamoed',

@@ -43,6 +43,7 @@ class PersonalChapterItem {
   final int? hebrewBirthMonth; // 1..13
   final int? fixedAge; // Age at referenceHebrewYear (or base age if legacy)
   final int? referenceHebrewYear; // Hebrew year when fixedAge was entered
+  final int? birthHebrewYear; // Exact Hebrew birth year (when known)
   final bool isRebbe;
   final bool isMyOwn;
   final bool includeInShacharit;
@@ -56,6 +57,7 @@ class PersonalChapterItem {
     this.hebrewBirthMonth,
     this.fixedAge,
     this.referenceHebrewYear,
+    this.birthHebrewYear,
     this.isRebbe = false,
     this.isMyOwn = false,
     this.includeInShacharit = true,
@@ -70,6 +72,7 @@ class PersonalChapterItem {
         'hebrewBirthMonth': hebrewBirthMonth,
         'fixedAge': fixedAge,
         'referenceHebrewYear': referenceHebrewYear,
+        'birthHebrewYear': birthHebrewYear,
         'isRebbe': isRebbe,
         'isMyOwn': isMyOwn,
         'includeInShacharit': includeInShacharit,
@@ -84,6 +87,7 @@ class PersonalChapterItem {
         hebrewBirthMonth: json['hebrewBirthMonth'],
         fixedAge: json['fixedAge'],
         referenceHebrewYear: json['referenceHebrewYear'],
+        birthHebrewYear: json['birthHebrewYear'],
         isRebbe: json['isRebbe'] ?? false,
         isMyOwn: json['isMyOwn'] ?? false,
         includeInShacharit: json['includeInShacharit'] ?? true,
@@ -97,6 +101,7 @@ class PersonalChapterItem {
     int? hebrewBirthMonth,
     int? fixedAge,
     int? referenceHebrewYear,
+    int? birthHebrewYear,
     bool? isRebbe,
     bool? isMyOwn,
     bool? includeInShacharit,
@@ -110,6 +115,7 @@ class PersonalChapterItem {
       hebrewBirthMonth: hebrewBirthMonth ?? this.hebrewBirthMonth,
       fixedAge: fixedAge ?? this.fixedAge,
       referenceHebrewYear: referenceHebrewYear ?? this.referenceHebrewYear,
+      birthHebrewYear: birthHebrewYear ?? this.birthHebrewYear,
       isRebbe: isRebbe ?? this.isRebbe,
       isMyOwn: isMyOwn ?? this.isMyOwn,
       includeInShacharit: includeInShacharit ?? this.includeInShacharit,
@@ -137,6 +143,7 @@ class PersonalChapterItem {
         jCal,
         fixedAge ?? 0,
         referenceHebrewYear: referenceHebrewYear,
+        birthHebrewYear: birthHebrewYear,
       );
     }
 
@@ -205,34 +212,46 @@ List<int> getChaptersByBirthDate(DateTime birthDate, DateTime now) {
   return [ch];
 }
 
-/// חישוב פרק אישי לפי תאריך יום הולדת עברי
+/// חישוב פרק אישי לפי תאריך יום הולדת עברי (מתחלף אך ורק ביום ההולדת העברי!)
 List<int> getChaptersByHebrewBirthday(
   int bDay,
   int bMonth,
   JewishCalendar jCal,
   int baseAge, {
   int? referenceHebrewYear,
+  int? birthHebrewYear,
 }) {
   final curYear = jCal.getJewishYear();
   final curMonth = jCal.getJewishMonth();
   final curDay = jCal.getJewishDayOfMonth();
 
-  // בשנה פשוטה, יום הולדת באדר א'/ב' נחגג באדר
-  final effectiveBMonth = (!jCal.isJewishLeapYear() && bMonth == JewishDate.ADAR_II)
-      ? JewishDate.ADAR
-      : bMonth;
+  // בשנה פשוטה, אדר ב' הופך לאדר; בשנה מעוברת, יליד אדר רגיל מציין באדר ב' (ע"פ שו"ע)
+  int effectiveBMonth = bMonth;
+  if (!jCal.isJewishLeapYear() && bMonth == JewishDate.ADAR_II) {
+    effectiveBMonth = JewishDate.ADAR;
+  } else if (jCal.isJewishLeapYear() && bMonth == JewishDate.ADAR) {
+    effectiveBMonth = JewishDate.ADAR_II;
+  }
   final effectiveCurMonth = (!jCal.isJewishLeapYear() && curMonth == JewishDate.ADAR_II)
       ? JewishDate.ADAR
       : curMonth;
 
   final isBirthdayToday = effectiveCurMonth == effectiveBMonth && curDay == bDay;
+  final curIdx = _hebrewMonthCivilIndex(effectiveCurMonth);
+  final bIdx = _hebrewMonthCivilIndex(effectiveBMonth);
+  final isBeforeBirthdayThisYear = curIdx < bIdx || (curIdx == bIdx && curDay < bDay);
 
   int currentAge = baseAge;
-  if (referenceHebrewYear != null) {
-    currentAge = (baseAge + (curYear - referenceHebrewYear)).clamp(0, 149);
-  } else {
-    // תאימות לאחור כשאין שנת ייחוס: משמש את _hebrewMonthCivilIndex לצורך בדיקת יום הולדת בלבד
-    _hebrewMonthCivilIndex(effectiveCurMonth);
+  if (birthHebrewYear != null) {
+    currentAge = (curYear - birthHebrewYear - (isBeforeBirthdayThisYear ? 1 : 0)).clamp(0, 149);
+  } else if (referenceHebrewYear != null) {
+    // הנחת גיל בעת ההזנה בהתאמה לשנה: מעלים גיל מהשנה השוטפת אך ורק אם כבר הגיע יום ההולדת השנה
+    final yearDiff = curYear - referenceHebrewYear;
+    if (yearDiff == 0) {
+      currentAge = baseAge;
+    } else {
+      currentAge = (baseAge + yearDiff - (isBeforeBirthdayThisYear ? 1 : 0)).clamp(0, 149);
+    }
   }
 
   if (isBirthdayToday) {
@@ -286,10 +305,11 @@ bool isElulTishreiPeriod(JewishCalendar jCal) {
   return false;
 }
 
-/// בדיקה האם אומרים 'לדוד ה' אורי וישעי' (מ-א' אלול ועד הושענא רבה - כ"א תשרי כולל)
+/// בדיקה האם אומרים 'לדוד ה' אורי וישעי' (מ-א' דר"ח אלול [ל' אב] ועד הושענא רבה - כ"א תשרי כולל)
 bool isLeDavidPeriod(JewishCalendar jCal) {
   final month = jCal.getJewishMonth();
   final day = jCal.getJewishDayOfMonth();
+  if (month == JewishDate.AV && day == 30) return true; // יום א' דר"ח אלול
   if (month == JewishDate.ELUL) return true;
   if (month == JewishDate.TISHREI && day <= 21) return true;
   return false;

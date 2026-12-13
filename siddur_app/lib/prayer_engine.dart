@@ -143,12 +143,25 @@ class PrayerEngine {
           pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
           pageNumber: 5,
           sectionLabel: 'ספירת העומר — יום $omerDay לעומר',
-          skipInstruction: 'מברכים בעמוד זה, סופרים "היום $omerDay ימים" בעמוד הבא, וחוזרים ללמנצח ואנא בכח',
+          skipInstruction: 'מברכים ומכוונים בעמוד זה, סופרים "היום $omerDay ימים" בעמוד הבא',
         ),
         PrayerPage(
           pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
           pageNumber: 6,
           sectionLabel: 'נוסח הספירה — יום $omerDay לעומר',
+          skipInstruction: 'סופרים את יום $omerDay לעומר, וממשיכים ל"למנצח" ו"אנא בכח"',
+        ),
+        const PrayerPage(
+          pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
+          pageNumber: 5,
+          sectionLabel: 'למנצח ואנא בכח',
+          fadeTopFraction: 0.45,
+        ),
+        const PrayerPage(
+          pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
+          pageNumber: 6,
+          sectionLabel: 'סיום רבונו של עולם',
+          fadeBottomFraction: 0.165,
         ),
       ];
     }
@@ -158,12 +171,18 @@ class PrayerEngine {
           pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
           pageNumber: 5,
           sectionLabel: 'ספירת העומר — יום $omerDay לעומר',
-          skipInstruction: 'מברכים בעמוד זה, סופרים "היום $omerDay ימים" בעמוד הבא, ואומרים למנצח, אנא בכח ורבנו של עולם',
+          skipInstruction: 'מברכים ומכוונים בעמוד זה, סופרים "היום $omerDay ימים" בעמוד הבא',
         ),
         PrayerPage(
           pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
           pageNumber: 7,
           sectionLabel: 'נוסח הספירה — יום $omerDay לעומר',
+        ),
+        const PrayerPage(
+          pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
+          pageNumber: 5,
+          sectionLabel: 'למנצח ואנא בכח',
+          fadeTopFraction: 0.45,
         ),
         const PrayerPage(
           pdfAssetPath: SiddurCatalog.chanukahPurimOmerPdf,
@@ -250,21 +269,24 @@ class PrayerEngine {
   }
 
   /// אבינו מלכנו הארוך (3 עמ׳ מתוך taanit_selichot.pdf)
-  static List<PrayerPage> generateLongAvinuMalkeinuPages() {
-    return const [
+  static List<PrayerPage> generateLongAvinuMalkeinuPages({bool isAseret = false}) {
+    final instruction = isAseret
+        ? 'פותחין הארון: אומרים "חדש עלינו שנה טובה" ו"כתבנו בספר..." (נוסח עשי״ת)'
+        : 'בתענית ציבור: אומרים "ברך עלינו שנה טובה" ו"זכרנו לחיים טובים" (ומדלגים על "כתבנו")';
+    return [
       PrayerPage(
         pdfAssetPath: taanitSelichotPdf,
         pageNumber: 1,
         sectionLabel: 'אבינו מלכנו (הארוך)',
-        skipInstruction: 'פותחין הארון (אלא אם כן אינו לפני התיבה לפי העניין) ומתחילים "אבינו מלכנו חטאנו לפניך"',
+        skipInstruction: instruction,
         fadeTopFraction: 0.578,
       ),
-      PrayerPage(
+      const PrayerPage(
         pdfAssetPath: taanitSelichotPdf,
         pageNumber: 2,
         sectionLabel: 'אבינו מלכנו (המשך)',
       ),
-      PrayerPage(
+      const PrayerPage(
         pdfAssetPath: taanitSelichotPdf,
         pageNumber: 3,
         sectionLabel: 'סיום אבינו מלכנו',
@@ -273,13 +295,17 @@ class PrayerEngine {
     ];
   }
 
-  /// סליחות לתעניות ציבור (י׳ בטבת, תענית אסתר, י״ז בתמוז) ואבינו מלכנו
+  /// סליחות לתעניות ציבור (י׳ בטבת, תענית אסתר, י״ז בתמוז) ואבינו מלכנו (בצום גדליה: אבינו מלכנו בלבד)
   static List<PrayerPage> generateFastDaySelichotPlaylist(JewishCalendar jCal) {
-    final m = jCal.getJewishMonth();
-    final d = jCal.getJewishDayOfMonth();
+    final yti = jCal.getYomTovIndex();
+
+    // צום גדליה (עשי״ת): אין סליחות בתוך שחרית — רק אבינו מלכנו הארוך בנוסח עשי״ת
+    if (yti == JewishCalendar.FAST_OF_GEDALYAH) {
+      return generateLongAvinuMalkeinuPages(isAseret: true);
+    }
 
     // עשרה בטבת
-    if (m == JewishDate.TEVES && d == 10) {
+    if (yti == JewishCalendar.TENTH_OF_TEVES) {
       return [
         for (int p = 4; p <= 6; p++)
           PrayerPage(
@@ -290,8 +316,8 @@ class PrayerEngine {
         ...generateLongAvinuMalkeinuPages(),
       ];
     }
-    // תענית אסתר (לרוב י"ג אדר או מוקדם י"א אדר)
-    if ((m == JewishDate.ADAR || m == JewishDate.ADAR_II) && (d == 11 || d == 12 || d == 13)) {
+    // תענית אסתר (י״ג אדר או מוקדם י״א אדר)
+    if (yti == JewishCalendar.FAST_OF_ESTHER) {
       return [
         for (int p = 7; p <= 9; p++)
           PrayerPage(
@@ -308,8 +334,8 @@ class PrayerEngine {
         ...generateLongAvinuMalkeinuPages(),
       ];
     }
-    // שבעה עשר בתמוז (י"ז או נדחה י"ח)
-    if (m == JewishDate.TAMMUZ && (d == 17 || d == 18)) {
+    // שבעה עשר בתמוז (י״ז או נדחה י״ח)
+    if (yti == JewishCalendar.SEVENTEEN_OF_TAMMUZ) {
       return [
         const PrayerPage(
           pdfAssetPath: taanitSelichotPdf,
@@ -345,7 +371,7 @@ class PrayerEngine {
     ];
   }
 
-  /// ברכת המזון (או קפיצה ישירה למעין שלוש / בורא נפשות)
+  /// ברכת המזון (או קפיצה ישירה למעין שלוש / בורא נפשות), מתואמת לשעת לילה ודיני מגדיל/מגדול
   static List<PrayerPage> generateBirkatHamazonPlaylist({
     DateTime? simulatedDate,
     bool isInIsrael = true,
@@ -353,17 +379,30 @@ class PrayerEngine {
     bool startAtMeeinShalosh = false,
   }) {
     final now = simulatedDate ?? DateTime.now();
-    final jCal = JewishCalendar.fromDateTime(now)..inIsrael = isInIsrael;
+    final jCal = ChabadDates.effectiveArvitCalendar(
+      now,
+      isInIsrael: isInIsrael,
+      isSimulated: simulatedDate != null,
+    );
+    final yaaleh = ChabadDates.isYaalehVeYavo(jCal);
+    final alHaNisim = ChabadDates.isAlHaNisim(jCal, isWalledCity: isWalledCity);
+    final hasMusaf = jCal.isRoshChodesh() ||
+        jCal.isCholHamoed() ||
+        jCal.getYomTovIndex() == JewishCalendar.HOSHANA_RABBA ||
+        jCal.isYomTovAssurBemelacha();
 
     if (startAtMeeinShalosh) {
-      return const [
+      return [
         PrayerPage(
           pdfAssetPath: birkatAmazonPdf,
           pageNumber: 7,
           sectionLabel: 'ברכה אחרונה — מעין שלוש',
+          skipInstruction: yaaleh
+              ? 'היום מוסיפים "וזכרנו לטובה" (לר״ח / מועד) בתוך ברכת על הארץ'
+              : null,
           fadeTopFraction: 0.345,
         ),
-        PrayerPage(
+        const PrayerPage(
           pdfAssetPath: birkatAmazonPdf,
           pageNumber: 8,
           sectionLabel: 'סיום מעין שלוש ובורא נפשות',
@@ -372,13 +411,7 @@ class PrayerEngine {
       ];
     }
 
-    final yaaleh = ChabadDates.isYaalehVeYavo(jCal);
-    final alHaNisim = ChabadDates.isAlHaNisim(jCal, isWalledCity: isWalledCity);
-    final sayTachanun = ChabadDates.isTachanunRecitedShacharit(jCal);
-    final extraNote = [
-      if (yaaleh) 'זכור להוסיף "יעלה ויבוא"',
-      if (alHaNisim) 'זכור להוסיף "על הנסים"',
-    ].join(' • ');
+    final sayTachanun = ChabadDates.isTachanunRecitedShacharit(jCal, isWalledCity: isWalledCity);
 
     return [
       PrayerPage(
@@ -390,31 +423,42 @@ class PrayerEngine {
             : 'היום אין אומרים תחנון: מתחילים מ"שיר המעלות בשוב ה\'"',
       ),
       const PrayerPage(pdfAssetPath: birkatAmazonPdf, pageNumber: 2, sectionLabel: 'זימון והזן את הכל'),
-      const PrayerPage(pdfAssetPath: birkatAmazonPdf, pageNumber: 3, sectionLabel: 'נודה לך ורצה'),
-      const PrayerPage(pdfAssetPath: birkatAmazonPdf, pageNumber: 4, sectionLabel: 'רצה והטוב והמטיב'),
       PrayerPage(
         pdfAssetPath: birkatAmazonPdf,
+        pageNumber: 3,
+        sectionLabel: 'נודה לך ורחם',
+        skipInstruction: alHaNisim ? 'זכור להוסיף כאן "על הנסים" (לפני "ועל הכל")' : null,
+      ),
+      PrayerPage(
+        pdfAssetPath: birkatAmazonPdf,
+        pageNumber: 4,
+        sectionLabel: 'רחם, יעלה ויבוא והטוב והמטיב',
+        skipInstruction: yaaleh ? 'זכור להוסיף כאן "יעלה ויבוא" בתוך ברכת רחם' : null,
+      ),
+      const PrayerPage(
+        pdfAssetPath: birkatAmazonPdf,
         pageNumber: 5,
-        sectionLabel: 'תוספות המועד וברכה רביעית',
-        skipInstruction: extraNote.isNotEmpty ? extraNote : null,
+        sectionLabel: 'הרחמן',
       ),
       PrayerPage(
         pdfAssetPath: birkatAmazonPdf,
         pageNumber: 6,
-        sectionLabel: 'הרחמן',
-        skipInstruction: alHaNisim ? 'זכור "על הנסים" ב"על כולם" (בעמוד הקודם)' : null,
+        sectionLabel: 'הרחמן (מועדים וברכות)',
+        skipInstruction: yaaleh ? 'היום מוסיפים "הרחמן הוא יחדש / ינחילנו"' : null,
       ),
-      const PrayerPage(
+      PrayerPage(
         pdfAssetPath: birkatAmazonPdf,
         pageNumber: 7,
         sectionLabel: 'סיום ברכת המזון',
-        skipInstruction: 'ברכת המזון מסתיימת לפני "נוסח ברכה אחרונה מעין שלוש"',
+        skipInstruction: hasMusaf
+            ? 'היום (ר״ח / חוה״מ / יו״ט) אומרים "מִגְדּוֹל" (מסתיימת לפני מעין שלוש)'
+            : 'ביום חול (כולל חנוכה ופורים) אומרים "מַגְדִּיל" (מסתיימת לפני מעין שלוש)',
         fadeBottomFraction: 0.345,
       ),
     ];
   }
 
-  /// תפילת ערבית לחול (מתואמת לשעת הערב, מוצאי שבת עם/בלי יום טוב בשבוע, עשי"ת, יעלה ויבוא, על הנסים וספירת העומר)
+  /// תפילת ערבית לחול (מתואמת לשעת הערב, מוצאי שבת עם/בלי יום טוב בשבוע, ט"ב במוצ"ש, עשי"ת, יעלה ויבוא, על הנסים וספירת העומר לפני עלינו)
   static List<PrayerPage> generateArvitPlaylist({
     bool isInIsrael = true,
     bool isWalledCity = false,
@@ -428,8 +472,12 @@ class PrayerEngine {
       isSimulated: isSimulated,
     );
     final isMotzeiShabbat = ChabadDates.isMotzeiShabbatForArvit(now, isSimulated: isSimulated);
-    final omitVihiNoam = isMotzeiShabbat && ChabadDates.hasYomTovInComingWeek(jCal);
-    final showMotzeiAdditions = isMotzeiShabbat && !omitVihiNoam;
+    final nextCal = jCal.clone()..forward(Calendar.DATE, 1);
+    final isTishaBeav = ChabadDates.isTishaBeav(jCal) ||
+        (isSimulated && isMotzeiShabbat && now.weekday == DateTime.saturday && ChabadDates.isTishaBeav(nextCal));
+    final hasYomTovWeek = isMotzeiShabbat && ChabadDates.hasYomTovInComingWeek(jCal);
+    final showVihiNoam = isMotzeiShabbat && !hasYomTovWeek && !isTishaBeav;
+    final showVeAtaKadosh = isMotzeiShabbat && !hasYomTovWeek; // בט"ב במוצ"ש אומרים ואתה קדוש בלי ויהי נועם!
 
     final omerDay = ChabadDates.getOmerDay(jCal);
     final yaaleh = ChabadDates.isYaalehVeYavo(jCal);
@@ -454,20 +502,20 @@ class PrayerEngine {
         pageNumber: 5,
         sectionLabel: 'עמידה לערבית',
         skipInstruction: isAseret
-            ? 'עשרת ימי תשובה: אומרים "זכרנו לחיים" ו"מי כמוך"; וכן ${isMashiv ? "משיב הרוח ומוריד הגשם" : "מוריד הטל"}'
+            ? 'עשי״ת: אומרים "זכרנו לחיים"; וכן ${isMashiv ? "משיב הרוח ומוריד הגשם" : "מוריד הטל"}'
             : (isMashiv ? 'אומרים "משיב הרוח ומוריד הגשם"' : 'אומרים "מוריד הטל"'),
       ),
       PrayerPage(
         pdfAssetPath: arvitPdf,
         pageNumber: 6,
-        sectionLabel: 'עמידה — אתה חונן',
+        sectionLabel: 'עמידה — הקדוש, אתה חונן',
         skipInstruction: [
-          if (isAseret) 'המלך הקדוש!',
+          if (isAseret) 'עשי״ת: "מי כמוך אב הרחמן" ו"המלך הקדוש!"',
           if (isMotzeiShabbat) 'מוצאי שבת: מוסיפים "אתה חוננתנו"',
         ].join(' • ').isEmpty
             ? null
             : [
-                if (isAseret) 'המלך הקדוש!',
+                if (isAseret) 'עשי״ת: "מי כמוך אב הרחמן" ו"המלך הקדוש!"',
                 if (isMotzeiShabbat) 'מוצאי שבת: מוסיפים "אתה חוננתנו"',
               ].join(' • '),
       ),
@@ -480,7 +528,12 @@ class PrayerEngine {
           if (isAseret) 'המלך המשפט!',
         ].join(' • '),
       ),
-      const PrayerPage(pdfAssetPath: arvitPdf, pageNumber: 8, sectionLabel: 'עמידה — תקע בשופר'),
+      PrayerPage(
+        pdfAssetPath: arvitPdf,
+        pageNumber: 8,
+        sectionLabel: 'עמידה — תקע בשופר ורצה',
+        skipInstruction: yaaleh ? 'בתחתית העמוד (רצה) מוסיפים "יעלה ויבוא"' : null,
+      ),
       PrayerPage(
         pdfAssetPath: arvitPdf,
         pageNumber: 9,
@@ -488,53 +541,76 @@ class PrayerEngine {
         skipInstruction: [
           if (yaaleh) 'הלילה מוסיפים "יעלה ויבוא"',
           if (alHaNisim) 'הלילה מוסיפים "על הנסים"',
-          if (isAseret) 'עשי״ת: אומרים "וכתוב לחיים טובים"',
         ].join(' • ').isEmpty
             ? null
             : [
                 if (yaaleh) 'הלילה מוסיפים "יעלה ויבוא"',
                 if (alHaNisim) 'הלילה מוסיפים "על הנסים"',
-                if (isAseret) 'עשי״ת: אומרים "וכתוב לחיים טובים"',
               ].join(' • '),
       ),
       PrayerPage(
         pdfAssetPath: arvitPdf,
         pageNumber: 10,
         sectionLabel: 'עמידה — שים שלום',
-        skipInstruction: isAseret ? 'עשי״ת: אומרים "בספר חיים"' : null,
+        skipInstruction: isAseret ? 'עשי״ת: אומרים "וכתוב לחיים טובים" ו"בספר חיים"' : null,
       ),
       PrayerPage(
         pdfAssetPath: arvitPdf,
         pageNumber: 11,
-        sectionLabel: showMotzeiAdditions ? 'אלהי נצור, קדיש תתקבל וויהי נועם' : 'אלהי נצור וקדיש תתקבל',
-        skipInstruction: showMotzeiAdditions
+        sectionLabel: showVihiNoam ? 'אלהי נצור, קדיש תתקבל וויהי נועם' : 'אלהי נצור וקדיש תתקבל',
+        skipInstruction: showVihiNoam
             ? 'מוצאי שבת: אומרים "ויהי נועם" בתחתית העמוד'
-            : (omitVihiNoam
-                ? 'מוצאי שבת לפני שבוע עם יום טוב: אין אומרים "ויהי נועם" ו"ואתה קדוש" — מדלגים לעלינו בעמוד הבא'
-                : 'ביום חול מדלגים על "ויהי נועם" לעלינו לשבח בעמוד הבא'),
-        fadeBottomFraction: showMotzeiAdditions ? 1.0 : 0.435,
-      ),
-      PrayerPage(
-        pdfAssetPath: arvitPdf,
-        pageNumber: 12,
-        sectionLabel: showMotzeiAdditions ? 'ואתה קדוש ועלינו לשבח' : 'עלינו לשבח',
-        skipInstruction: showMotzeiAdditions ? null : 'מתחילים מ"עלינו לשבח" בחלק התחתון',
-        fadeTopFraction: showMotzeiAdditions ? 0.0 : 0.678,
-      ),
-      PrayerPage(
-        pdfAssetPath: arvitPdf,
-        pageNumber: 13,
-        sectionLabel: 'סיום ערבית ואל תירא',
-        skipInstruction: omerDay > 0
-            ? 'ממשיכים בעמוד הבא לספירת העומר — יום $omerDay לעומר'
-            : 'התפילה מסתיימת ב"אך צדיקים יודו לשמך" לפני ק"ש על המיטה',
-        fadeBottomFraction: 0.345,
+            : (isTishaBeav
+                ? (isMotzeiShabbat
+                    ? 'מוצאי שבת ט׳ באב: קוראים איכה, אין אומרים "ויהי נועם" — ממשיכים ל"ואתה קדוש" בעמוד הבא'
+                    : 'ליל תשעה באב: מדלגים על "תתקבל" בקדיש, קוראים איכה ואומרים "ואתה קדוש"')
+                : (hasYomTovWeek
+                    ? 'מוצאי שבת לפני שבוע עם יום טוב: אין אומרים "ויהי נועם" ו"ואתה קדוש" — מדלגים לעלינו'
+                    : (omerDay > 0
+                        ? 'מסיימים קדיש שלם וסופרים ספירת העומר (בעמוד הבא) לפני עלינו לשבח'
+                        : 'ביום חול מדלגים על "ויהי נועם" לעלינו לשבח בעמוד הבא'))),
+        fadeBottomFraction: showVihiNoam ? 1.0 : 0.435,
       ),
     ];
 
     if (omerDay > 0) {
+      if (showVeAtaKadosh) {
+        playlist.add(const PrayerPage(
+          pdfAssetPath: arvitPdf,
+          pageNumber: 12,
+          sectionLabel: 'ואתה קדוש (מוצאי שבת)',
+          skipInstruction: 'אומרים "ואתה קדוש" וקדיש, ולאחר מכן סופרים ספירת העומר לפני עלינו',
+          fadeBottomFraction: 0.678,
+        ));
+      }
+      // בחב"ד סופרים ספירת העומר לפני "עלינו לשבח"!
       playlist.addAll(generateSefiratHaOmerPlaylist(omerDay: omerDay));
+      playlist.add(const PrayerPage(
+        pdfAssetPath: arvitPdf,
+        pageNumber: 12,
+        sectionLabel: 'עלינו לשבח',
+        skipInstruction: 'לאחר ספירת העומר אומרים "עלינו לשבח"',
+        fadeTopFraction: 0.678,
+      ));
+    } else {
+      playlist.add(PrayerPage(
+        pdfAssetPath: arvitPdf,
+        pageNumber: 12,
+        sectionLabel: showVeAtaKadosh ? 'ואתה קדוש ועלינו לשבח' : 'עלינו לשבח',
+        skipInstruction: showVeAtaKadosh
+            ? (isTishaBeav ? 'במוצ״ש ט׳ באב אומרים "ואתה קדוש" לאחר איכה, ומסיימים בעלינו' : null)
+            : 'מתחילים מ"עלינו לשבח" בחלק התחתון',
+        fadeTopFraction: showVeAtaKadosh ? 0.0 : 0.678,
+      ));
     }
+
+    playlist.add(const PrayerPage(
+      pdfAssetPath: arvitPdf,
+      pageNumber: 13,
+      sectionLabel: 'סיום ערבית ואל תירא',
+      skipInstruction: 'התפילה מסתיימת ב"אך צדיקים יודו לשמך" לפני ק"ש על המיטה',
+      fadeBottomFraction: 0.345,
+    ));
 
     return playlist;
   }
@@ -549,9 +625,10 @@ class PrayerEngine {
     final now = simulatedDate ?? DateTime.now();
     final jCal = JewishCalendar.fromDateTime(now)..inIsrael = isInIsrael;
 
-    final sayTachanun = ChabadDates.isTachanunRecitedMincha(jCal);
+    final sayTachanun = ChabadDates.isTachanunRecitedMincha(jCal, isWalledCity: isWalledCity);
     final isFastDay = ChabadDates.isFastDay(jCal);
     final isTishaBeav = ChabadDates.isTishaBeav(jCal);
+    final isErevYomKippur = jCal.getJewishMonth() == JewishDate.TISHREI && jCal.getJewishDayOfMonth() == 9;
     final isLeDavid = isLeDavidPeriod(jCal);
     final yaaleh = ChabadDates.isYaalehVeYavo(jCal);
     final alHaNisim = ChabadDates.isAlHaNisim(jCal, isWalledCity: isWalledCity);
@@ -564,24 +641,21 @@ class PrayerEngine {
     for (int i = 14; i <= 17; i++) {
       String? note;
       if (i == 14 && isTishaBeav) {
-        note = 'תשעה באב במנחה: מניחים טלית ותפילין בברכה (ומשלימים שיר של יום ובית יעקב)';
+        note = 'תשעה באב במנחה: מניחים טלית ותפילין בברכה (ובסיום משלימים שיר של יום ובית יעקב)';
       }
       playlist.add(_shacharitPage(i, skipInstruction: note));
     }
 
-    // 2. אשרי וחצי קדיש (1..2 במנחה)
+    // 2. אשרי, ואם תענית ציבור: ויחל והפטרה לפני חצי קדיש ועמידה!
     playlist.add(const PrayerPage(pdfAssetPath: minchaPdf, pageNumber: 1, sectionLabel: 'מנחה — אשרי'));
-    playlist.add(PrayerPage(
-      pdfAssetPath: minchaPdf,
-      pageNumber: 2,
-      sectionLabel: 'חצי קדיש ותחילת עמידה',
-      skipInstruction: isAseret
-          ? 'עשי״ת: "זכרנו", "מי כמוך"; וכן ${isMashiv ? "משיב הרוח ומוריד הגשם" : "מוריד הטל"}'
-          : (isMashiv ? 'אומרים "משיב הרוח ומוריד הגשם"' : 'אומרים "מוריד הטל"'),
-    ));
-
-    // 3. תענית ציבור: קריאת ויחל וההפטרה לפני עמידה
     if (isFastDay) {
+      playlist.add(const PrayerPage(
+        pdfAssetPath: minchaPdf,
+        pageNumber: 2,
+        sectionLabel: 'סיום אשרי (לפני ויחל)',
+        skipInstruction: 'בתענית ציבור מדלגים על חצי קדיש כאן ומוציאים ספר תורה לקריאת "ויחל"',
+        fadeBottomFraction: 0.14,
+      ));
       playlist.add(_shacharitPage(
         64,
         skipInstruction: 'תענית ציבור במנחה: מדלגים על "אל ארך אפים" ומתחילים מ"ויהי בנסע הארון"',
@@ -604,15 +678,33 @@ class PrayerEngine {
         pdfAssetPath: specialReadingsPdf,
         pageNumber: 3,
         sectionLabel: 'סיום הפטרת תענית צבור',
-        skipInstruction: 'מסיימים הברכה האחרונה ("מגן דוד") וממשיכים ליהללו, חצי קדיש ועמידה',
+        skipInstruction: 'מסיימים ברכת "מגן דוד" וממשיכים ליהללו, חצי קדיש ועמידה',
         fadeBottomFraction: 0.568,
       ));
       playlist.add(_shacharitPage(
         70,
         sectionLabel: 'הכנסת ספר תורה — יהללו',
-        skipInstruction: 'אומרים "יהללו" וחוזרים לחצי קדיש (עמ\' הבא במנחה) ולעמידה',
+        skipInstruction: 'אומרים "יהללו" וחוזרים לחצי קדיש ועמידה (בעמוד הבא)',
         fadeTopFraction: 0.340,
         fadeBottomFraction: 0.505,
+      ));
+      playlist.add(PrayerPage(
+        pdfAssetPath: minchaPdf,
+        pageNumber: 2,
+        sectionLabel: 'חצי קדיש ותחילת עמידה',
+        skipInstruction: isAseret
+            ? 'עשי״ת: "זכרנו", "מי כמוך"; וכן ${isMashiv ? "משיב הרוח ומוריד הגשם" : "מוריד הטל"}'
+            : (isMashiv ? 'אומרים "משיב הרוח ומוריד הגשם"' : 'אומרים "מוריד הטל"'),
+        fadeTopFraction: 0.13,
+      ));
+    } else {
+      playlist.add(PrayerPage(
+        pdfAssetPath: minchaPdf,
+        pageNumber: 2,
+        sectionLabel: 'חצי קדיש ותחילת עמידה',
+        skipInstruction: isAseret
+            ? 'עשי״ת: "זכרנו", "מי כמוך"; וכן ${isMashiv ? "משיב הרוח ומוריד הגשם" : "מוריד הטל"}'
+            : (isMashiv ? 'אומרים "משיב הרוח ומוריד הגשם"' : 'אומרים "מוריד הטל"'),
       ));
     }
 
@@ -621,7 +713,7 @@ class PrayerEngine {
       final notes = <String>[];
       if (i == 3) {
         if (isAseret) notes.add('המלך הקדוש!');
-        if (isFastDay) notes.add('תענית ציבור במנחה: אומרים "עננו" בשומע תפלה');
+        if (isFastDay) notes.add('תענית ציבור: הש״ץ אומר "עננו" בין גואל לרפאנו');
       }
       if (i == 4) {
         notes.add(isTalUmatar ? 'אומרים "ברך עלינו (ותן טל ומטר לברכה)"' : 'אומרים "ברכנו (ותן ברכה)"');
@@ -629,15 +721,15 @@ class PrayerEngine {
       }
       if (i == 5) {
         if (isTishaBeav) notes.add('תשעה באב במנחה: אומרים "נחם" בבונה ירושלים');
-        if (isFastDay) notes.add('תענית ציבור במנחה: היחיד אומר "עננו" בשומע תפלה');
+        if (isFastDay) notes.add('תענית ציבור: היחיד אומר "עננו" בתוך "שומע תפלה"');
       }
       if (i == 6) {
         if (yaaleh) notes.add('היום מוסיפים "יעלה ויבוא"');
-        if (isAseret) notes.add('עשי״ת: אומרים "וכתוב לחיים טובים"');
+        if (alHaNisim) notes.add('היום מוסיפים "על הנסים"');
       }
       if (i == 7) {
-        if (alHaNisim) notes.add('היום מוסיפים "על הנסים"');
-        if (isAseret) notes.add('עשי״ת: אומרים "בספר חיים"');
+        if (isAseret) notes.add('עשי״ת: אומרים "וכתוב לחיים טובים"');
+        if (isFastDay) notes.add('בחזרת הש״ץ (במנחה קטנה) אומר הש״ץ "אלהינו... ברכנו בברכה המשולשת"');
       }
       playlist.add(PrayerPage(
         pdfAssetPath: minchaPdf,
@@ -649,10 +741,11 @@ class PrayerEngine {
 
     // 5. סוף עמידה, תחנון ואבינו מלכנו הארוך (בעשי"ת או בתענית ציבור)
     if (sayTachanun) {
-      playlist.add(const PrayerPage(
+      playlist.add(PrayerPage(
         pdfAssetPath: minchaPdf,
         pageNumber: 8,
-        sectionLabel: 'אלהי נצור ותחילת תחנון',
+        sectionLabel: 'סיום עמידה ותחילת תחנון',
+        skipInstruction: isAseret ? 'עשי״ת: אומרים "בספר חיים" (ו"עושה השלום")' : null,
       ));
       playlist.add(const PrayerPage(
         pdfAssetPath: minchaPdf,
@@ -660,14 +753,15 @@ class PrayerEngine {
         sectionLabel: 'תחנון למנחה',
       ));
       if (isLongAM) {
-        playlist.addAll(generateLongAvinuMalkeinuPages());
+        playlist.addAll(generateLongAvinuMalkeinuPages(isAseret: isAseret));
       }
       if (isLeDavid) {
-        playlist.add(const PrayerPage(
+        playlist.add(PrayerPage(
           pdfAssetPath: minchaPdf,
           pageNumber: 10,
           sectionLabel: 'סיום תחנון (לפני עלינו)',
           skipInstruction: 'מסיימים תחנון ("ואנחנו לא נדע"), ואומרים "לדוד ה\' אורי" לפני עלינו',
+          fadeTopFraction: isLongAM ? 0.14 : 0.0,
           fadeBottomFraction: 0.45,
         ));
         playlist.add(_shacharitPage(
@@ -677,23 +771,36 @@ class PrayerEngine {
           fadeTopFraction: 0.14,
           fadeBottomFraction: 0.56,
         ));
+        playlist.add(const PrayerPage(
+          pdfAssetPath: minchaPdf,
+          pageNumber: 10,
+          sectionLabel: 'עלינו לשבח',
+          fadeTopFraction: 0.45,
+        ));
+      } else {
+        playlist.add(PrayerPage(
+          pdfAssetPath: minchaPdf,
+          pageNumber: 10,
+          sectionLabel: 'סיום תחנון ועלינו לשבח',
+          skipInstruction: isLongAM ? 'ממשיכים מ"ואנחנו לא נדע" וקדיש שלם לעלינו לשבח' : null,
+          fadeTopFraction: isLongAM ? 0.14 : 0.0,
+        ));
       }
-      playlist.add(PrayerPage(
-        pdfAssetPath: minchaPdf,
-        pageNumber: 10,
-        sectionLabel: (isLeDavid || isLongAM) ? 'עלינו לשבח' : 'סיום תחנון ועלינו לשבח',
-        fadeTopFraction: (isLeDavid || isLongAM) ? 0.45 : 0.0,
-      ));
     } else {
-      playlist.add(const PrayerPage(
+      playlist.add(PrayerPage(
         pdfAssetPath: minchaPdf,
         pageNumber: 8,
         sectionLabel: 'סיום עמידה (אלהי נצור)',
-        skipInstruction: 'אין אומרים תחנון במנחה היום: מסיימים "עושה שלום" ומדלגים ישר להמשך',
-        fadeBottomFraction: 0.48,
+        skipInstruction: isErevYomKippur
+            ? 'ערב יום כיפור במנחה: אומרים וידוי ("אשמנו / על חטא") לפני "יהיו לרצון" האחרון שבתום אלהי נצור'
+            : [
+                if (isAseret) 'עשי״ת: אומרים "בספר חיים"',
+                'אין אומרים תחנון במנחה היום: מסיימים "עושה שלום" ומדלגים ישר להמשך',
+              ].join(' • '),
+        fadeBottomFraction: 0.69,
       ));
       if (isLongAM) {
-        playlist.addAll(generateLongAvinuMalkeinuPages());
+        playlist.addAll(generateLongAvinuMalkeinuPages(isAseret: isAseret));
       }
       if (isLeDavid) {
         playlist.add(_shacharitPage(
@@ -721,6 +828,10 @@ class PrayerEngine {
       skipInstruction: 'התפילה מסתיימת ב"אך צדיקים יודו לשמך" לפני תפלת ערבית',
       fadeBottomFraction: 0.305,
     ));
+
+    if (isTishaBeav) {
+      playlist.addAll(_getShirShelYomPages(now.weekday, isRoshChodesh: false, sayTachanun: false));
+    }
 
     return playlist;
   }
@@ -755,7 +866,7 @@ class PrayerEngine {
     final isAseret = ChabadDates.isAseretYemeiTeshuvah(jCal) && !jCal.isYomTovAssurBemelacha();
     final isLongAM = ChabadDates.isLongAvinuMalkeinuRecited(jCal, isMincha: false);
     final sayMizmorLeTodah = ChabadDates.isMizmorLeTodahRecited(jCal);
-    final sayTachanun = ChabadDates.isTachanunRecitedShacharit(jCal);
+    final sayTachanun = ChabadDates.isTachanunRecitedShacharit(jCal, isWalledCity: isWalledCity);
     final sayHallel = ChabadDates.isHallelRecited(jCal) || isHoshanaRabbah;
     final sayHallelShalem = ChabadDates.isHallelShalemRecited(jCal) || isHoshanaRabbah;
     final isMonThu = now.weekday == DateTime.monday || now.weekday == DateTime.thursday;
@@ -773,10 +884,12 @@ class PrayerEngine {
       String? note;
       if (isTishaBeav && (i == 6 || i == 7)) {
         note = 'תשעה באב בשחרית: אין מניחים טלית ותפילין בבוקר (מניחים במנחה)';
-      } else if (i == 24 && !sayMizmorLeTodah) {
-        note = 'היום מדלגים על "מזמור לתודה"!';
+      } else if (isCholHaMoed && i == 7) {
+        note = 'חול המועד: לפי מנהג חב״ד אין מניחים תפילין כלל (לא רש״י ולא ר״ת)';
       } else if (i == 24 && isHoshanaRabbah) {
-        note = 'הושענא רבה: אומרים "מזמור לתודה" ומוסיפים מזמורי שבת בפסוקי דזמרה (חוץ מנשמת וויכולו)';
+        note = 'הושענא רבה: מוסיפים מזמורי שבת בפסוקי דזמרה, אומרים "מזמור לתודה", ומדלגים על "נשמת כל חי"';
+      } else if (i == 26 && !sayMizmorLeTodah) {
+        note = 'היום מדלגים על "מזמור לתודה" (מדלגים ישר ל"יהי כבוד")!';
       }
       playlist.add(_shacharitPage(i, skipInstruction: note));
     }
@@ -785,11 +898,14 @@ class PrayerEngine {
     for (int i = 45; i <= 55; i++) {
       final notes = <String>[];
       if (i == 46) {
-        if (isAseret) notes.add('עשי״ת: "זכרנו לחיים" ו"מי כמוך"');
+        if (isAseret) notes.add('עשי״ת: "זכרנו לחיים"');
         notes.add(isMashiv ? 'משיב הרוח ומוריד הגשם' : 'מוריד הטל');
       }
       if (i == 47 && isAseret) {
-        notes.add('המלך הקדוש!');
+        notes.add('עשי״ת: "מי כמוך אב הרחמן" והמלך הקדוש!');
+      }
+      if (i == 48 && isFastDay) {
+        notes.add('תענית ציבור בשחרית: הש״ץ בלבד אומר "עננו" בין גואל לרפאנו (היחיד אינו אומר בשחרית)');
       }
       if (i == 49) {
         notes.add(isTalUmatar ? 'אומרים "ברך עלינו (ותן טל ומטר)"' : 'אומרים "ברכנו (ותן ברכה)"');
@@ -797,16 +913,13 @@ class PrayerEngine {
       if (i == 50 && isAseret) {
         notes.add('המלך המשפט!');
       }
-      if (i == 53 && isFastDay) {
-        notes.add('תענית ציבור בשחרית: הש״ץ בלבד אומר "עננו" בין גואל לרפאנו (היחיד אינו אומר בשחרית)');
-      }
       if (i == 54) {
         if (isRoshChodesh || isCholHaMoed) notes.add('מוסיפים "יעלה ויבוא"');
         if (isChanukah || isPurim) notes.add('מוסיפים "על הנסים"');
-        if (isAseret) notes.add('עשי״ת: "וכתוב לחיים טובים"');
+        if (isAseret) notes.add('עשי״ת: אומרים "וכתוב לחיים טובים"');
       }
       if (i == 55 && isAseret) {
-        notes.add('עשי״ת: "בספר חיים"');
+        notes.add('עשי״ת: אומרים "בספר חיים" (ו"עושה השלום")');
       }
       playlist.add(_shacharitPage(i, skipInstruction: notes.isEmpty ? null : notes.join(' • ')));
     }
@@ -814,19 +927,24 @@ class PrayerEngine {
     // 3. אלהי נצור, תחנון, סליחות בתענית, אבינו מלכנו הארוך (בעשי"ת ותענית) וחצי קדיש
     if (sayTachanun) {
       playlist.add(_shacharitPage(56));
-      if (isFastDay && !isTishaBeav) {
-        // בתענית ציבור: סליחות התענית ואבינו מלכנו הארוך (כולל חצי קדיש בסיום תחנון)
-        playlist.add(_shacharitPage(57));
+      if (isFastDay && !isTishaBeav && yti != JewishCalendar.FAST_OF_GEDALYAH) {
+        // בתענית ציבור רגילה (י׳ טבת, תענית אסתר, י״ז תמוז): סליחות התענית ואבינו מלכנו הארוך
+        playlist.add(_shacharitPage(
+          57,
+          skipInstruction: isMonThu
+              ? 'שני וחמישי: ממשיכים ל"והוא רחום" בעמוד הבא'
+              : 'ממשיכים לסליחות התענית ואבינו מלכנו (מדלגים על "והוא רחום")',
+        ));
         if (isMonThu) {
           for (int i = 58; i <= 62; i++) {
             playlist.add(_shacharitPage(i));
           }
+          playlist.add(_shacharitPage(
+            63,
+            skipInstruction: 'סליחות התענית ואבינו מלכנו הארוך מופיעים מיד בעמודים הבאים',
+            fadeBottomFraction: 0.365,
+          ));
         }
-        playlist.add(_shacharitPage(
-          63,
-          skipInstruction: 'סליחות התענית ואבינו מלכנו הארוך מופיעים מיד בעמודים הבאים',
-          fadeBottomFraction: 0.365,
-        ));
         playlist.addAll(generateFastDaySelichotPlaylist(jCal));
         playlist.add(_shacharitPage(
           63,
@@ -857,7 +975,7 @@ class PrayerEngine {
           ));
         }
         if (isLongAM) {
-          playlist.addAll(generateLongAvinuMalkeinuPages());
+          playlist.addAll(generateLongAvinuMalkeinuPages(isAseret: isAseret));
           playlist.add(_shacharitPage(
             63,
             sectionLabel: 'ואנחנו לא נדע וחצי קדיש',
@@ -878,7 +996,7 @@ class PrayerEngine {
         fadeBottomFraction: 0.35,
       ));
       if (isLongAM) {
-        playlist.addAll(generateLongAvinuMalkeinuPages());
+        playlist.addAll(generateLongAvinuMalkeinuPages(isAseret: isAseret));
       }
       if (!sayHallel) {
         playlist.add(_shacharitPage(
@@ -890,7 +1008,7 @@ class PrayerEngine {
       }
     }
 
-    // 4. הלל (ראש חודש / חנוכה / חול המועד פסח וסוכות) + קדיש תתקבל
+    // 4. הלל (ראש חודש / חנוכה / חול המועד פסח וסוכות) + קדיש תתקבל (בימי מוסף) או חצי קדיש (בחנוכה ללא מוסף)
     if (sayHallel) {
       final hallelLabel = sayHallelShalem ? 'הלל שלם' : 'חצי הלל (מדלגים לא לנו / אהבתי)';
       playlist.add(PrayerPage(
@@ -922,18 +1040,28 @@ class PrayerEngine {
         skipInstruction: 'סיום ההלל עד "מלך מהולל בתשבחות"',
         fadeBottomFraction: 0.605,
       ));
-      playlist.add(_shacharitPage(
-        69,
-        sectionLabel: 'קדיש תתקבל (לאחר הלל)',
-        skipInstruction: 'מתחילים מ"קדיש תתקבל" בחלק התחתון',
-        fadeTopFraction: 0.708,
-      ));
-      playlist.add(_shacharitPage(
-        70,
-        sectionLabel: 'סיום קדיש תתקבל',
-        skipInstruction: 'מסיימים קדיש תתקבל וממשיכים להוצאת ספר תורה',
-        fadeBottomFraction: 0.340,
-      ));
+      if (hasMusaf) {
+        playlist.add(_shacharitPage(
+          69,
+          sectionLabel: 'קדיש תתקבל (לאחר הלל)',
+          skipInstruction: 'בימים שיש מוסף אומרים "קדיש תתקבל" בחלק התחתון לפני ספר תורה',
+          fadeTopFraction: 0.708,
+        ));
+        playlist.add(_shacharitPage(
+          70,
+          sectionLabel: 'סיום קדיש תתקבל',
+          skipInstruction: 'מסיימים קדיש תתקבל וממשיכים להוצאת ספר תורה',
+          fadeBottomFraction: 0.340,
+        ));
+      } else {
+        // חנוכה ללא מוסף: חצי קדיש בלבד אחרי הלל (קדיש תתקבל נאמר רק אחרי ובא לציון)
+        playlist.add(_shacharitPage(
+          63,
+          sectionLabel: 'חצי קדיש (לאחר הלל)',
+          skipInstruction: 'בחנוכה (שאין בו מוסף) אומרים חצי קדיש בלבד וממשיכים להוצאת ספר תורה',
+          fadeTopFraction: 0.760,
+        ));
+      }
     }
 
     // 5. קריאת התורה (שני וחמישי / ראש חודש / חנוכה / פורים / חוה"מ / תעניות)
@@ -946,10 +1074,15 @@ class PrayerEngine {
             : 'מדלגים על "אל ארך אפים" ומתחילים מ"ויהי בנסע הארון" באמצע העמוד',
         fadeTopFraction: keepAlErech ? 0.0 : 0.45,
       ));
-      playlist.add(_shacharitPage(65));
+      playlist.add(_shacharitPage(
+        65,
+        skipInstruction: isTishaBeav
+            ? 'תשעה באב: קוראים ג׳ עולים מ"כי תוליד בנים" (דברים ד, כה–מ) והפטרת "אסוף אסיפם" מתוך חומש או סדר קינות'
+            : null,
+      ));
 
       if (isRoshChodesh && isChanukah) {
-        // ו' או ז' דחנוכה שחל בר"ח טבת — ג' ראשונים בר"ח ורביעי בנשיא דחנוכה
+        final dayOfChanukah = jCal.getDayOfChanukah();
         playlist.add(const PrayerPage(
           pdfAssetPath: specialReadingsPdf,
           pageNumber: 1,
@@ -957,10 +1090,10 @@ class PrayerEngine {
           skipInstruction: 'קוראים ג׳ עולים מ"בראשי חדשיכם" וממשיכים לרביעי של חנוכה בעמוד הבא',
           fadeBottomFraction: 0.615,
         ));
-        playlist.add(const PrayerPage(
+        playlist.add(PrayerPage(
           pdfAssetPath: specialReadingsPdf,
           pageNumber: 5,
-          sectionLabel: 'קריאת חנוכה (רביעי — ראש חודש טבת)',
+          sectionLabel: 'קריאת חנוכה — יום $dayOfChanukah (רביעי — ר״ח טבת)',
         ));
       } else if (isRoshChodesh) {
         playlist.add(const PrayerPage(
@@ -1009,12 +1142,7 @@ class PrayerEngine {
           fadeBottomFraction: 0.732,
         ));
       } else if (isTishaBeav) {
-        playlist.add(const PrayerPage(
-          pdfAssetPath: torahReadingsPdf,
-          pageNumber: 19,
-          sectionLabel: 'תשעה באב — "כי תוליד בנים" (ואתחנן)',
-          skipInstruction: 'קוראים ג׳ עולים מ"כי תוליד בנים" (דברים ד, כה–מ), ולאחריו הפטרת אסוף אסיפם (ירמיה ח, יג–ט, כג)',
-        ));
+        // ההפניה והקריאה תועדו על עמ' 65 לעיל (שכן פרשת "כי תוליד" והפטרת "אסוף אסיפם" אינן בקובץ ב׳ וה׳)
       } else if (isFastDay) {
         playlist.add(const PrayerPage(
           pdfAssetPath: specialReadingsPdf,
@@ -1032,11 +1160,13 @@ class PrayerEngine {
         ));
       } else if (isCholHaMoed) {
         if (isSukkotChmOrHR) {
-          playlist.add(const PrayerPage(
+          playlist.add(PrayerPage(
             pdfAssetPath: specialReadingsPdf,
             pageNumber: 11,
             sectionLabel: 'קריאת חוה"מ סוכות',
-            skipInstruction: 'מתחילים מ"קריאה לחול המועד של סוכות" בחלק התחתון',
+            skipInstruction: isInIsrael
+                ? 'בא״י קוראים את קורבנות היום בלבד (מתחילים מ"קריאה לחול המועד של סוכות")'
+                : 'בחו״ל קוראים את קורבנות היום והיום הסמוך (ספיקא דיומא)',
             fadeTopFraction: 0.630,
           ));
           playlist.add(const PrayerPage(
@@ -1046,6 +1176,10 @@ class PrayerEngine {
           ));
         } else {
           final day = jCal.getJewishDayOfMonth();
+          final dow = jCal.getDayOfWeek();
+          // בשנה שט"ו ניסן חל בחמישי: י"ז ניסן הוא שבת, ולכן י"ח (יום א') קוראים "קדש לי" וי"ט (יום ב') "אם כסף"
+          final isShabbatOn17NissanYear =
+              (day == 18 && dow == JewishDate.sunday) || (day == 19 && dow == JewishDate.monday);
           if (day == 16 && isInIsrael) {
             playlist.add(const PrayerPage(
               pdfAssetPath: specialReadingsPdf,
@@ -1057,11 +1191,12 @@ class PrayerEngine {
             playlist.add(const PrayerPage(
               pdfAssetPath: specialReadingsPdf,
               pageNumber: 24,
-              sectionLabel: 'קריאת המפטיר (ובחדש הראשון)',
+              sectionLabel: 'קריאת הרביעי — והקרבתם אשה (ללא הפטרה)',
+              skipInstruction: 'העולה הרביעי קורא "והקרבתם אשה" (בחוה״מ אין אומרים מפטיר ואין הפטרה)',
             ));
-          } else if (day == 17) {
+          } else if (day == 17 || (day == 18 && isShabbatOn17NissanYear)) {
             playlist.add(const PrayerPage(pdfAssetPath: specialReadingsPdf, pageNumber: 27, sectionLabel: 'חוה"מ פסח — קדש לי'));
-          } else if (day == 18) {
+          } else if (day == 18 || (day == 19 && isShabbatOn17NissanYear)) {
             playlist.add(const PrayerPage(pdfAssetPath: specialReadingsPdf, pageNumber: 27, sectionLabel: 'חוה"מ פסח — אם כסף'));
             playlist.add(const PrayerPage(pdfAssetPath: specialReadingsPdf, pageNumber: 28));
           } else if (day == 19) {
@@ -1100,10 +1235,13 @@ class PrayerEngine {
           ? null
           : 'מדלגים על 2 השורות העליונות (סוף למנצח) ומתחילים מ"ובא לציון גואל"',
     ));
-    playlist.add(_shacharitPage(68));
+    playlist.add(_shacharitPage(
+      68,
+      skipInstruction: isTishaBeav ? 'תשעה באב: מדלגים על הפסוק "ואני זאת בריתי אותם"' : null,
+    ));
 
     if (hasMusaf) {
-      // בראש חודש ובחול המועד: מסיימים "ובא לציון" בעמ' 69 (לפני קדיש תתקבל), אומרים "יהללו" בהחזרת הס"ת (עמ' 70 אמצע), חצי קדיש (עמ' 63 תחתית), ואז מוסף!
+      // בראש חודש ובחול המועד: מסיימים "ובא לציון" בעמ' 69, אומרים "יהללו" (70), חצי קדיש (63), ואז מוסף!
       playlist.add(_shacharitPage(
         69,
         sectionLabel: 'סיום ובא לציון (לפני חצי קדיש למוסף)',
@@ -1126,9 +1264,16 @@ class PrayerEngine {
         fadeTopFraction: 0.760,
       ));
     } else {
-      playlist.add(_shacharitPage(69));
+      playlist.add(_shacharitPage(
+        69,
+        skipInstruction: isTishaBeav
+            ? 'תשעה באב: אומרים קדיש ללא "תתקבל", ואומרים קינות לפני שממשיכים לעלינו'
+            : null,
+      ));
       String? p70Note;
-      if (hasTorahReading && !sayTachanun) {
+      if (isTishaBeav) {
+        p70Note = 'הכנסת ספר תורה — יהללו (מדלגים על תפלה לדוד; ממשיכים לקינות ועלינו)';
+      } else if (hasTorahReading && !sayTachanun) {
         p70Note = 'אומרים "יהללו" בהכנסת הס"ת, ומדלגים על "תפלה לדוד" (אין תחנון היום)';
       } else if (!hasTorahReading && !sayTachanun) {
         p70Note = 'היום אין הכנסת ס"ת ואין "תפלה לדוד" — ממשיכים מ"קדיש תתקבל" הישר ל"בית יעקב"';
@@ -1142,7 +1287,7 @@ class PrayerEngine {
       ));
     }
 
-    // 7. מוסף (ראש חודש או חול המועד) + הושענות ממוקדות לימי חוה"מ סוכות והושענא רבה
+    // 7. מוסף (ראש חודש או חול המועד) — ובחוה"מ סוכות והוש"ר: הושענות נאמרות *אחרי* מוסף!
     if (isRoshChodesh) {
       playlist.add(const PrayerPage(
         pdfAssetPath: roshChodeshPdf,
@@ -1162,25 +1307,6 @@ class PrayerEngine {
         fadeBottomFraction: 0.612,
       ));
     } else if (isCholHaMoed) {
-      if (isSukkotChmOrHR) {
-        // בחב"ד הושענות נאמרות לאחר הלל / מוסף: בסוכות ימים א'–ד' של חוה"מ רק עמ' 1..3; בהושענא רבה עמ' 1..10!
-        final maxHoshPage = isHoshanaRabbah ? 10 : 3;
-        playlist.add(PrayerPage(
-          pdfAssetPath: SiddurCatalog.hoshanotPdf,
-          pageNumber: 1,
-          sectionLabel: isHoshanaRabbah ? 'סדר הושענא רבה' : 'סדר הושענות לחול המועד סוכות',
-          skipInstruction: 'מתחילים מ"סדר הושענות" בחצי התחתון',
-          fadeTopFraction: 0.435,
-        ));
-        for (int p = 2; p <= maxHoshPage; p++) {
-          playlist.add(PrayerPage(
-            pdfAssetPath: SiddurCatalog.hoshanotPdf,
-            pageNumber: p,
-            sectionLabel: isHoshanaRabbah ? 'סדר הושענא רבה' : 'סדר הושענות',
-          ));
-        }
-      }
-
       playlist.add(const PrayerPage(
         pdfAssetPath: SiddurCatalog.musafCholHaMoedPdf,
         pageNumber: 1,
@@ -1233,6 +1359,37 @@ class PrayerEngine {
           sectionLabel: 'מוסף לחול המועד (המשך)',
         ));
       }
+
+      // במנהג חב״ד הושענות נאמרות *אחרי* תפילת מוסף (ימי חוה״מ עמ׳ 1..3; הושענא רבה עמ׳ 1..10)!
+      if (isSukkotChmOrHR) {
+        final maxHoshPage = isHoshanaRabbah ? 10 : 3;
+        playlist.add(PrayerPage(
+          pdfAssetPath: SiddurCatalog.hoshanotPdf,
+          pageNumber: 1,
+          sectionLabel: isHoshanaRabbah ? 'סדר הושענא רבה (אחרי מוסף)' : 'סדר הושענות לחוה״מ סוכות (אחרי מוסף)',
+          skipInstruction: 'לאחר מוסף מתחילים מ"סדר הושענות" בחצי התחתון',
+          fadeTopFraction: 0.435,
+        ));
+        for (int p = 2; p <= maxHoshPage; p++) {
+          playlist.add(PrayerPage(
+            pdfAssetPath: SiddurCatalog.hoshanotPdf,
+            pageNumber: p,
+            sectionLabel: isHoshanaRabbah ? 'סדר הושענא רבה' : 'סדר הושענות',
+          ));
+        }
+      }
+    }
+
+    if (isTishaBeav) {
+      // בתשעה באב בשחרית: אין שיר של יום, אין כאלהינו, פטום הקטורת ותהילים בבוקר — מסיימים בעלינו וקינות
+      playlist.add(_shacharitPage(79, sectionLabel: 'עלינו לשבח'));
+      playlist.add(_shacharitPage(
+        80,
+        sectionLabel: 'סיום עלינו לשבח',
+        skipInstruction: 'תשעה באב בשחרית: מדלגים על תפילין דר״ת ותהילים (נאמרים במנחה/אחרי חצות)',
+        fadeBottomFraction: 0.35,
+      ));
+      return playlist;
     }
 
     // 8. בית יעקב + שיר של יום (מותאם ליום השבוע הספציפי)
@@ -1270,7 +1427,7 @@ class PrayerEngine {
     for (int i = 77; i <= 81; i++) {
       playlist.add(_shacharitPage(
         i,
-        skipInstruction: i == 80
+        skipInstruction: (i == 80 && !isCholHaMoed)
             ? 'לאחר "אל תירא" יש פרשיות התפילין (לתפילין דר"ת) ושש זכירות'
             : null,
       ));
@@ -1365,13 +1522,15 @@ class PrayerEngine {
           71,
           skipInstruction: sayTachanun
               ? 'מתחילים מ"בית יעקב" ושיר של יום ראשון'
-              : 'אין תחנון: מדלגים על "למן אמתך" ומתחילים מ"בית יעקב" ושיר של יום ראשון',
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד ("למען אמתך") ומתחילים מ"בית יעקב" ושיר של יום ראשון',
         ));
         break;
       case DateTime.monday:
         pages.add(_shacharitPage(
           71,
-          skipInstruction: 'אומרים "בית יעקב" (ושיר המעלות לולי ה\'), ומדלגים לשיר של יום שני בעמוד הבא',
+          skipInstruction: sayTachanun
+              ? 'אומרים "בית יעקב" (ושיר המעלות לולי ה\'), ומדלגים לשיר של יום שני בעמוד הבא'
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד, אומרים "בית יעקב" ומדלגים לשיר של יום שני בעמוד הבא',
         ));
         pages.add(_shacharitPage(
           72,
@@ -1381,7 +1540,9 @@ class PrayerEngine {
       case DateTime.tuesday:
         pages.add(_shacharitPage(
           71,
-          skipInstruction: 'אומרים "בית יעקב", ומדלגים לשיר של יום שלישי בעמוד הבא',
+          skipInstruction: sayTachanun
+              ? 'אומרים "בית יעקב", ומדלגים לשיר של יום שלישי בעמוד הבא'
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד, אומרים "בית יעקב" ומדלגים לשיר של יום שלישי בעמוד הבא',
         ));
         pages.add(_shacharitPage(
           72,
@@ -1391,7 +1552,9 @@ class PrayerEngine {
       case DateTime.wednesday:
         pages.add(_shacharitPage(
           71,
-          skipInstruction: 'אומרים "בית יעקב", ומדלגים לשיר של יום רביעי בעמוד 73',
+          skipInstruction: sayTachanun
+              ? 'אומרים "בית יעקב", ומדלגים לשיר של יום רביעי בעמוד 73'
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד, אומרים "בית יעקב" ומדלגים לשיר של יום רביעי בעמוד 73',
         ));
         pages.add(_shacharitPage(
           73,
@@ -1401,7 +1564,9 @@ class PrayerEngine {
       case DateTime.thursday:
         pages.add(_shacharitPage(
           71,
-          skipInstruction: 'אומרים "בית יעקב", ומדלגים לשיר של יום חמישי בעמוד 73',
+          skipInstruction: sayTachanun
+              ? 'אומרים "בית יעקב", ומדלגים לשיר של יום חמישי בעמוד 73'
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד, אומרים "בית יעקב" ומדלגים לשיר של יום חמישי בעמוד 73',
         ));
         pages.add(_shacharitPage(
           73,
@@ -1417,7 +1582,9 @@ class PrayerEngine {
       case DateTime.friday:
         pages.add(_shacharitPage(
           71,
-          skipInstruction: 'אומרים "בית יעקב", ומדלגים לשיר של יום ששי בעמוד 74',
+          skipInstruction: sayTachanun
+              ? 'אומרים "בית יעקב", ומדלגים לשיר של יום ששי בעמוד 74'
+              : 'אין תחנון: מדלגים על סוף תפלה לדוד, אומרים "בית יעקב" ומדלגים לשיר של יום ששי בעמוד 74',
         ));
         pages.add(_shacharitPage(
           74,

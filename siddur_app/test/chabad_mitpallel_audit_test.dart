@@ -241,7 +241,7 @@ void main() {
       final omerDay1 = PrayerEngine.generateSefiratHaOmerPlaylist(omerDay: 1);
       expect(omerDay1.map((p) => p.pageNumber).toList(), [5, 6]);
       final omerDay33 = PrayerEngine.generateSefiratHaOmerPlaylist(omerDay: 33);
-      expect(omerDay33.map((p) => p.pageNumber).toList(), [5, 7, 6]);
+      expect(omerDay33.map((p) => p.pageNumber).toList(), [5, 7, 5, 6]);
 
       final kiddushLevana = PrayerEngine.generateKiddushLevanaPlaylist();
       expect(kiddushLevana.map((p) => p.pageNumber).toList(), [1, 2, 3]);
@@ -308,18 +308,30 @@ void main() {
           .toList();
       expect(tsPagesTE, containsAll([7, 8, 9, 10]));
 
-      // במנחת תענית צבור (כשאינו ערב שבת) יש ויחל + אבינו מלכנו הארוך
-      if (taanitEsther.weekday != DateTime.friday) {
-        final teMincha = PrayerEngine.generateMinchaPlaylist(simulatedDate: taanitEsther);
+      // במנחת י׳ בטבת יש ויחל (לפני עמידה) + חצי קדיש (p.2 עם fadeTop) + אבינו מלכנו הארוך
+      if (tevet10.weekday != DateTime.friday) {
+        final t10Mincha = PrayerEngine.generateMinchaPlaylist(simulatedDate: tevet10);
         expect(
-          teMincha.any((p) => p.pdfAssetPath == SiddurCatalog.taanitSelichotPdf && p.pageNumber == 1),
+          t10Mincha.any((p) => p.pdfAssetPath == SiddurCatalog.taanitSelichotPdf && p.pageNumber == 1),
           isTrue,
         );
         expect(
-          teMincha.any((p) => p.pdfAssetPath == SiddurCatalog.specialReadingsPdf && p.pageNumber == 1),
+          t10Mincha.any((p) => p.pdfAssetPath == SiddurCatalog.specialReadingsPdf && p.pageNumber == 1),
           isTrue,
         );
+        final vIdx = t10Mincha.indexWhere((p) => p.pdfAssetPath == SiddurCatalog.specialReadingsPdf && p.pageNumber == 1);
+        final cIdx = t10Mincha.indexWhere((p) =>
+            p.pdfAssetPath == SiddurCatalog.minchaPdf && p.pageNumber == 2 && p.fadeTopFraction > 0.1);
+        final aIdx = t10Mincha.indexWhere((p) => p.pdfAssetPath == SiddurCatalog.minchaPdf && p.pageNumber == 3);
+        expect(cIdx, greaterThan(vIdx));
+        expect(aIdx, greaterThan(cIdx));
       }
+      // במנחת תענית אסתר (ערב פורים י״ג אדר) אין אבינו מלכנו ואין תחנון!
+      final teMincha = PrayerEngine.generateMinchaPlaylist(simulatedDate: taanitEsther);
+      expect(
+        teMincha.any((p) => p.pdfAssetPath == SiddurCatalog.taanitSelichotPdf),
+        isFalse,
+      );
     });
 
     test('Rosh Chodesh includes Hallel, Chatzi Kaddish before Musaf, and Musaf (without Eruv Tavshilin)', () {
@@ -390,6 +402,126 @@ void main() {
           reason: 'Expected no Tachanun on $d',
         );
       }
+
+      // ימי אמירת תחנון לפי לוח כולל חב"ד: י"ג סיון (גם בחו"ל), ט' כסלו שחרית, י' שבט, כ"ב שבט, י"ח אלול
+      for (final d in <(int, int, int, bool)>[
+        (5787, JewishDate.SIVAN, 13, false), // 13 Sivan Chul (Sunday)
+        (5787, JewishDate.KISLEV, 9, true), // 9 Kislev morning (Wed)
+        (5787, JewishDate.SHEVAT, 10, false), // 10 Shevat (Sun/Mon)
+        (5787, JewishDate.SHEVAT, 22, true), // 22 Shevat (Fri)
+        (5787, JewishDate.ELUL, 18, true), // 18 Elul (Mon)
+      ]) {
+        final cal = JewishCalendar.initDate(d.$1, d.$2, d.$3)..inIsrael = d.$4;
+        if (cal.getDayOfWeek() != JewishDate.saturday) {
+          expect(
+            ChabadDates.isTachanunRecitedShacharit(cal),
+            isTrue,
+            reason: 'Expected Tachanun in Luach Kolel Chabad on $d',
+          );
+        }
+      }
+      // 9 Kislev Mincha omits Tachanun (Erev 10 Kislev)
+      final kislev9 = JewishCalendar.initDate(5787, JewishDate.KISLEV, 9)..inIsrael = true;
+      expect(ChabadDates.isTachanunRecitedMincha(kislev9), isFalse);
+    });
+
+    test('Extended Chabad Audit: Yaaleh VeYavo, Hoshanot post-Musaf, Tzom Gedalyah, Chanukah Kaddish, Arvit Omer pre-Aleinu, Chol HaMoed Pesach 5786 shift, 30 Av LeDavid, BM, Tisha BAv, Hebrew Bday', () {
+      // 1.1 Yaaleh VeYavo must be false on Chanukah, Purim, Tu BiShvat, Erev Yom Tov; true on Hoshana Rabbah & R"Ch
+      for (final d in <(int, int, int)>[
+        (5787, JewishDate.KISLEV, 27), // Chanukah
+        (5787, JewishDate.ADAR_II, 14), // Purim
+        (5787, JewishDate.SHEVAT, 15), // Tu BiShvat
+        (5787, JewishDate.NISSAN, 14), // Erev Pesach
+      ]) {
+        final cal = JewishCalendar.initDate(d.$1, d.$2, d.$3)..inIsrael = true;
+        expect(ChabadDates.isYaalehVeYavo(cal), isFalse, reason: 'No Yaaleh VeYavo on $d');
+      }
+      final hr = JewishCalendar.initDate(5788, JewishDate.TISHREI, 21)..inIsrael = true;
+      expect(ChabadDates.isYaalehVeYavo(hr), isTrue);
+
+      // 1.2 Hoshanot appear AFTER Musaf in Sukkot CHM & Hoshana Rabbah
+      final hrDt = _hebrewToGregorian(5788, JewishDate.TISHREI, 21);
+      final hrShach = PrayerEngine.generateShacharitPlaylist(isInIsrael: true, simulatedDate: hrDt);
+      final lastMusafIdx = hrShach.lastIndexWhere((p) => p.pdfAssetPath == SiddurCatalog.musafCholHaMoedPdf);
+      final firstHoshIdx = hrShach.indexWhere((p) => p.pdfAssetPath == SiddurCatalog.hoshanotPdf);
+      expect(lastMusafIdx, isNonNegative);
+      expect(firstHoshIdx, greaterThan(lastMusafIdx));
+
+      // 1.4 Tzom Gedalyah includes Long AM (p.1..3) ONLY without 10 Tevet/Esther/Tammuz Selichot (p.4..12)
+      final gedalyah = _hebrewToGregorian(5788, JewishDate.TISHREI, 3);
+      final gedShach = PrayerEngine.generateShacharitPlaylist(simulatedDate: gedalyah);
+      final gedTs = gedShach
+          .where((p) => p.pdfAssetPath == SiddurCatalog.taanitSelichotPdf)
+          .map((p) => p.pageNumber)
+          .toList();
+      expect(gedTs, [1, 2, 3]);
+
+      // 1.6 Regular Chanukah has Chatzi Kaddish after Hallel & single Kaddish Titkabel after Uva LeTzion
+      final chanDay3 = _hebrewToGregorian(5787, JewishDate.KISLEV, 27);
+      final chanShach = PrayerEngine.generateShacharitPlaylist(simulatedDate: chanDay3);
+      final tkAfterHallel = chanShach.where(
+        (p) => p.pdfAssetPath == SiddurCatalog.baseShacharitPdf && p.pageNumber == 69 && p.fadeTopFraction > 0.5,
+      );
+      expect(tkAfterHallel, isEmpty);
+
+      // 1.8 Chol HaMoed Pesach Thursday shift (5786: 15 Nissan = Thu Apr 2, 2026 -> 18 Nissan is Sun -> Kadesh Li!)
+      final nissan18_5786 = _hebrewToGregorian(5786, JewishDate.NISSAN, 18);
+      expect(nissan18_5786.weekday, DateTime.sunday);
+      final chmP5786 = PrayerEngine.generateShacharitPlaylist(isInIsrael: false, simulatedDate: nissan18_5786);
+      expect(
+        chmP5786.any((p) => p.pdfAssetPath == SiddurCatalog.specialReadingsPdf && p.pageNumber == 27 && (p.sectionLabel?.contains('קדש לי') ?? false)),
+        isTrue,
+      );
+
+      // 1.9 Arvit Omer appears BEFORE Aleinu
+      final nissan17Eve = _hebrewToGregorian(5787, JewishDate.NISSAN, 17, hour: 12);
+      final arvitOmer = PrayerEngine.generateArvitPlaylist(isInIsrael: true, simulatedDate: nissan17Eve);
+      final firstOmerIdx = arvitOmer.indexWhere((p) => p.pdfAssetPath == SiddurCatalog.chanukahPurimOmerPdf);
+      final aleinuIdx = arvitOmer.indexWhere((p) =>
+          p.pdfAssetPath == SiddurCatalog.arvitPdf && p.pageNumber == 12 && p.fadeTopFraction > 0.5);
+      expect(firstOmerIdx, isNonNegative);
+      expect(firstOmerIdx, lessThan(aleinuIdx));
+
+      // 1.11 Motzei Shabbat Tisha B'Av (5789: 9 Av = Sat Jul 21 -> fast pushed to Sun 10 Av = Jul 22) omits Vihi Noam & keeps VeAta Kadosh
+      final tb5789 = _hebrewToGregorian(5789, JewishDate.AV, 10, hour: 10);
+      expect(tb5789.weekday, DateTime.sunday);
+      final motzeiTb = DateTime(tb5789.year, tb5789.month, tb5789.day - 1, 20, 0);
+      final arvitTb = PrayerEngine.generateArvitPlaylist(isInIsrael: true, simulatedDate: motzeiTb);
+      final tbP11 = arvitTb.firstWhere((p) => p.pdfAssetPath == SiddurCatalog.arvitPdf && p.pageNumber == 11);
+      final tbP12 = arvitTb.firstWhere((p) => p.pdfAssetPath == SiddurCatalog.arvitPdf && p.pageNumber == 12);
+      expect(tbP11.fadeBottomFraction, lessThan(0.5));
+      expect(tbP12.fadeTopFraction, 0.0);
+
+      // 1.12 30 Av starts LeDavid HaShem Ori
+      final av30Cal = JewishCalendar.initDate(5787, JewishDate.AV, 30)..inIsrael = true;
+      expect(isLeDavidPeriod(av30Cal), isTrue);
+
+      // 1.13 Birkat HaMazon: Chanukah says Magdil (weekday) & Al HaNisim on p.3; R"Ch says Migdol & Yaaleh VeYavo on p.4
+      final chanBm = PrayerEngine.generateBirkatHamazonPlaylist(simulatedDate: chanDay3);
+      expect(chanBm.firstWhere((p) => p.pageNumber == 3).skipInstruction, contains('על הנסים'));
+      expect(chanBm.last.skipInstruction, contains('מַגְדִּיל'));
+      final rchBm = PrayerEngine.generateBirkatHamazonPlaylist(simulatedDate: _hebrewToGregorian(5787, JewishDate.SHEVAT, 1));
+      expect(rchBm.firstWhere((p) => p.pageNumber == 4).skipInstruction, contains('יעלה ויבוא'));
+      expect(rchBm.last.skipInstruction, contains('מִגְדּוֹל'));
+
+      // 1.14 Tisha B'Av Shacharit omits Shir Shel Yom (71..75) & Tehillim
+      final tbShach = PrayerEngine.generateShacharitPlaylist(simulatedDate: tb5789);
+      expect(tbShach.any((p) => p.pdfAssetPath == SiddurCatalog.tehillimPdf), isFalse);
+      expect(tbShach.any((p) => p.pdfAssetPath == SiddurCatalog.baseShacharitPdf && p.pageNumber == 71), isFalse);
+
+      // 1.15 Chol HaMoed skips Tefillin note on p.7
+      final chmDay = _hebrewToGregorian(5788, JewishDate.TISHREI, 18);
+      final chmP = PrayerEngine.generateShacharitPlaylist(isInIsrael: true, simulatedDate: chmDay);
+      expect(chmP.firstWhere((p) => p.pdfAssetPath == SiddurCatalog.baseShacharitPdf && p.pageNumber == 7).skipInstruction, contains('אין מניחים תפילין'));
+
+      // 1.17 Hebrew birthday advances on actual Hebrew birthday, NOT Rosh Hashanah
+      final cal10Tishrei = JewishCalendar.initDate(5788, JewishDate.TISHREI, 10)..inIsrael = true;
+      final cal20Tevet = JewishCalendar.initDate(5788, JewishDate.TEVES, 20)..inIsrael = true;
+      final cal21Tevet = JewishCalendar.initDate(5788, JewishDate.TEVES, 21)..inIsrael = true;
+      // נולד ב-כ' טבת (בשנת תשפ"ז היה בן 25 -> שנת לידה תשס"ב = 5762)
+      expect(getChaptersByHebrewBirthday(20, JewishDate.TEVES, cal10Tishrei, 25, birthHebrewYear: 5762), [26]); // עדיין בן 25 לפני כ' טבת תשפ"ח -> פרק 26!
+      expect(getChaptersByHebrewBirthday(20, JewishDate.TEVES, cal20Tevet, 25, birthHebrewYear: 5762), [26, 27]); // ביום ההולדת כ' טבת תשפ"ח: 26 ו-27!
+      expect(getChaptersByHebrewBirthday(20, JewishDate.TEVES, cal21Tevet, 25, birthHebrewYear: 5762), [27]); // אחרי יום ההולדת: פרק 27!
     });
   });
 }

@@ -204,7 +204,7 @@ final Map<int, List<int>> tehillimMap = {
   26: range(145, 149),
   27: range(149, 157),
   28: range(157, 163),
-  29: range(163, 167),
+  29: range(164, 167),
   30: range(168, 173),
 };
 

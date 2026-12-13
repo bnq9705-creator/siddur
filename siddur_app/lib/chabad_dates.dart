@@ -5,7 +5,7 @@ class ChabadDates {
   static final TefilaRules _tefilaRules = TefilaRules(
     tachanunRecitedEndOfTishrei: false,
     tachanunRecitedWeekAfterShavuos: false,
-    tachanunRecited13SivanOutOfIsrael: false,
+    tachanunRecited13SivanOutOfIsrael: true,
     tachanunRecitedPesachSheni: false,
     tachanunRecited15IyarOutOfIsrael: true,
     tachanunRecitedMinchaErevLagBaomer: false,
@@ -18,14 +18,14 @@ class ChabadDates {
   );
 
   /// החזרת לוח השנה העברי האפקטיבי לתפילת ערבית וספירת העומר:
-  /// בשעות הערב (אחרי 18:00, כשכבר לילה וצאת הכוכבים לפני חצות), אם אין סימולציה מפורשת, היום העברי כבר התחלף!
+  /// בערב (מ-17:00, צאת הכוכבים בחורף ועד חצות), אם אין סימולציה מפורשת, היום העברי כבר התחלף!
   static JewishCalendar effectiveArvitCalendar(
     DateTime now, {
     required bool isInIsrael,
     required bool isSimulated,
   }) {
     final cal = JewishCalendar.fromDateTime(now)..inIsrael = isInIsrael;
-    if (!isSimulated && now.hour >= 18) {
+    if (!isSimulated && now.hour >= 17) {
       cal.forward(Calendar.DATE, 1);
     }
     return cal;
@@ -39,14 +39,18 @@ class ChabadDates {
     if (isSimulated) {
       return now.weekday == DateTime.saturday;
     }
-    // בליל מוצאי שבת לפני חצות, השעה היא מוצ"ש (שבת בערב אחרי 17:00)
-    return now.weekday == DateTime.saturday && now.hour >= 17;
+    // ממוצאי שבת (17:00) ועד שעות הלילה המאוחרות של מוצ"ש (00:00–03:59 ביום א')
+    return (now.weekday == DateTime.saturday && now.hour >= 17) ||
+        (now.weekday == DateTime.sunday && now.hour < 4);
   }
 
   /// במוצאי שבת לא אומרים "ויהי נועם" ו"ואתה קדוש" אם חל יום טוב באחד מימי השבוע הבא (ימים א'–ו')
   static bool hasYomTovInComingWeek(JewishCalendar arvitCal) {
     final probe = arvitCal.clone();
-    // arvitCal כבר מכוון ליום ראשון (ליל מוצ"ש), בודקים 6 ימים קדימה (א'–ו')
+    // מוודאים שבדיקת השבוע הקרוב מתחילה מיום א' (ימים א'–ו'), גם אם הלוח המועבר היה שבת (כמו בסימולציה)
+    if (probe.getDayOfWeek() == JewishDate.saturday) {
+      probe.forward(Calendar.DATE, 1);
+    }
     for (int d = 0; d < 6; d++) {
       if (probe.isYomTovAssurBemelacha()) {
         return true;
@@ -56,8 +60,8 @@ class ChabadDates {
     return false;
   }
 
-  /// ימים שאין אומרים בהם תחנון לפי מנהג חב"ד (תאריכי החסידות, סיון א'–י"ב, ט"ו בשבט/באב, י"ט כסלו ועוד)
-  static bool isChabadNoTachanunDay(JewishCalendar jCal) {
+  /// ימים שאין אומרים בהם תחנון לפי לוח כולל חב"ד ומנהג 770
+  static bool isChabadNoTachanunDay(JewishCalendar jCal, {bool isWalledCity = false}) {
     final month = jCal.getJewishMonth();
     final day = jCal.getJewishDayOfMonth();
     final isLeap = jCal.isJewishLeapYear();
@@ -72,18 +76,18 @@ class ChabadDates {
       return true;
     }
 
-    // ט-י כסלו (חג הגאולה והילולת אדמו"ר האמצעי), יט-כ כסלו (חג הגאולה ח"י-י"ט-כ')
-    if (month == JewishDate.KISLEV && (day == 9 || day == 10 || day == 19 || day == 20)) {
+    // י' כסלו (חג הגאולה אדמו"ר האמצעי; בט' כסלו שחרית אומרים, ובמנחה של ט' כסלו מדלגים!) וכן י"ט–כ' כסלו
+    if (month == JewishDate.KISLEV && (day == 10 || day == 19 || day == 20)) {
       return true;
     }
 
-    // ה' טבת (דידן נצח)
+    // ה' טבת (דידן נצח — מנהג רווח בקהילות אנ"ש)
     if (month == JewishDate.TEVES && day == 5) {
       return true;
     }
 
-    // י' שבט (יום קבלת הנשיאות), ט"ו בשבט, כ"ב שבט (יארצייט הרבנית חיה מושקא)
-    if (month == JewishDate.SHEVAT && (day == 10 || day == 15 || day == 22)) {
+    // ט"ו בשבט (ראשי שנה לאילנות; בי' שבט וכ"ב שבט ימי הילולא אומרים תחנון לפי לוח כולל חב"ד)
+    if (month == JewishDate.SHEVAT && day == 15) {
       return true;
     }
 
@@ -92,9 +96,12 @@ class ChabadDates {
       return true;
     }
 
-    // פורים / שושן פורים (אדר בשנה פשוטה, אדר ב' במעוברת)
-    if ((!isLeap && month == JewishDate.ADAR || isLeap && month == JewishDate.ADAR_II) &&
-        (day == 14 || day == 15)) {
+    // פורים / שושן פורים (אדר בשנה פשוטה, אדר ב' במעוברת), ופורים משולש בירושלים (ט"ז אדר ביום א')
+    final isMainAdar = (!isLeap && month == JewishDate.ADAR) || (isLeap && month == JewishDate.ADAR_II);
+    if (isMainAdar && (day == 14 || day == 15)) {
+      return true;
+    }
+    if (isWalledCity && isMainAdar && day == 16 && jCal.getDayOfWeek() == JewishDate.sunday) {
       return true;
     }
 
@@ -123,8 +130,8 @@ class ChabadDates {
       return true;
     }
 
-    // ח"י אלול וכ"ט אלול (ערב ראש השנה)
-    if (month == JewishDate.ELUL && (day == 18 || day == 29)) {
+    // כ"ט אלול (ערב ראש השנה; בי"ח אלול אומרים תחנון לפי לוח כולל חב"ד)
+    if (month == JewishDate.ELUL && day == 29) {
       return true;
     }
 
@@ -132,24 +139,23 @@ class ChabadDates {
   }
 
   /// בדיקת תחנון בשחרית לפי מנהג חב"ד
-  static bool isTachanunRecitedShacharit(JewishCalendar jCal) {
-    if (isChabadNoTachanunDay(jCal)) return false;
+  static bool isTachanunRecitedShacharit(JewishCalendar jCal, {bool isWalledCity = false}) {
+    if (isChabadNoTachanunDay(jCal, isWalledCity: isWalledCity)) return false;
     return _tefilaRules.isTachanunRecitedShacharis(jCal);
   }
 
   /// תחנון במנחה: לא נאמר בימים שאין בהם תחנון בשחרית, בערב שבת (יום שישי),
-  /// וכן בערב יום שאין אומרים בו תחנון (למעט ערב ר"ה וערב יו"כ — ובערב פסח שני אין תחנון במנחה בחב"ד!).
-  static bool isTachanunRecitedMincha(JewishCalendar jCal) {
+  /// וכן בערב יום שאין אומרים בו תחנון (למעט ערב ר"ה וערב יו"כ — ובערב פסח שני וערב י' כסלו אין תחנון במנחה!).
+  static bool isTachanunRecitedMincha(JewishCalendar jCal, {bool isWalledCity = false}) {
     if (jCal.getDayOfWeek() == JewishDate.friday) return false;
-    if (!isTachanunRecitedShacharit(jCal)) return false;
+    if (!isTachanunRecitedShacharit(jCal, isWalledCity: isWalledCity)) return false;
 
     final tomorrow = jCal.clone();
     tomorrow.forward(Calendar.DATE, 1);
 
-    if (!isTachanunRecitedShacharit(tomorrow)) {
+    if (!isTachanunRecitedShacharit(tomorrow, isWalledCity: isWalledCity)) {
       final yomTovTomorrow = tomorrow.getYomTovIndex();
-      // ערב פסח (י"ג בניסן? ניסן כולו ללא תחנון ממילא), ערב ר"ה (כ"ט אלול) וערב יו"כ: תפילת מנחה קודמת לימים הנ"ל עדיין אומרת?
-      // בערב ר"ה (כ"ח אלול במנחה) אומרים תחנון; בערב יו"כ (ח' תשרי במנחה) אומרים תחנון; בערב תשעה באב (ח' אב) לא אומרים!
+      // בערב ר"ה (כ"ח אלול במנחה) וערב יו"כ (ח' תשרי במנחה) אומרים תחנון; בשאר ערבי ימים ללא תחנון אין אומרים
       if (yomTovTomorrow != JewishCalendar.EREV_ROSH_HASHANA &&
           yomTovTomorrow != JewishCalendar.EREV_YOM_KIPPUR) {
         return false;
@@ -219,13 +225,17 @@ class ChabadDates {
   static bool isTishaBeav(JewishCalendar jCal) =>
       jCal.getYomTovIndex() == JewishCalendar.TISHA_BEAV;
 
+  /// יעלה ויבוא: ר"ח, חול המועד (כולל הושענא רבה) ויום טוב האסור במלאכה בלבד — לא בחנוכה, פורים או ערבי יו"ט!
   static bool isYaalehVeYavo(JewishCalendar jCal) =>
-      jCal.isRoshChodesh() || jCal.isCholHamoed() || jCal.isYomTov();
+      jCal.isRoshChodesh() ||
+      jCal.isCholHamoed() ||
+      jCal.getYomTovIndex() == JewishCalendar.HOSHANA_RABBA ||
+      jCal.isYomTovAssurBemelacha();
 
   static bool isAlHaNisim(JewishCalendar jCal, {bool isWalledCity = false}) =>
       jCal.isChanukah() || isPurim(jCal, isWalledCity: isWalledCity);
 
-  /// אבינו מלכנו הארוך (בעשי"ת ובתענית ציבור — למעט ת"ב, שבת, ערב שבת במנחה וערב יו"כ מלבד שחרית כשחל יו"כ בשבת)
+  /// אבינו מלכנו הארוך (בעשי"ת ובתענית ציבור — למעט ת"ב, שבת, ערב יו"כ (אלא בשחרית כשיו"כ בשבת), ומנחה כשאין תחנון כגון ערב שבת וערב פורים!)
   static bool isLongAvinuMalkeinuRecited(JewishCalendar jCal, {required bool isMincha}) {
     if (jCal.getDayOfWeek() == JewishDate.saturday) return false;
     final m = jCal.getJewishMonth();
@@ -237,7 +247,8 @@ class ChabadDates {
     final isEseretDays = isAseretYemeiTeshuvah(jCal) && !jCal.isYomTovAssurBemelacha();
     final isRegularFast = isFastDay(jCal) && !isTishaBeav(jCal);
     if (!isEseretDays && !isRegularFast) return false;
-    if (isMincha && jCal.getDayOfWeek() == JewishDate.friday) return false;
+    // במנחה של ע"ש או י"ג אדר (תענית אסתר שחלה בערב פורים): כשאין תחנון במנחה אין אומרים א"מ
+    if (isMincha && !isTachanunRecitedMincha(jCal)) return false;
     return true;
   }
 
@@ -274,10 +285,14 @@ class ChabadDates {
     }
     if (isPurim(jCal, isWalledCity: isWalledCity)) {
       reminders.add(isWalledCity ? 'שושן פורים דמוקפין (על הנסים וקריאה)' : 'פורים (על הנסים וקריאה)');
+    } else if (isWalledCity && isPurim(jCal, isWalledCity: false)) {
+      reminders.add('פורים דפרזים (אין תחנון)');
     } else if (!isWalledCity && isShushanPurim(jCal)) {
       reminders.add('שושן פורים (אין תחנון)');
     }
-    if (jCal.isCholHamoed()) {
+    if (jCal.getYomTovIndex() == JewishCalendar.HOSHANA_RABBA) {
+      reminders.add('הושענא רבה (יעלה ויבוא, הלל שלם, הושענות ומוסף)');
+    } else if (jCal.isCholHamoed()) {
       reminders.add('חול המועד (יעלה ויבוא, הלל ומוסף)');
     }
     if (isAseretYemeiTeshuvah(jCal) && !jCal.isYomTovAssurBemelacha()) {
@@ -292,8 +307,8 @@ class ChabadDates {
       reminders.add('אין אומרים מזמור לתודה');
     }
 
-    final shacharitTachanun = isTachanunRecitedShacharit(jCal);
-    final minchaTachanun = isTachanunRecitedMincha(jCal);
+    final shacharitTachanun = isTachanunRecitedShacharit(jCal, isWalledCity: isWalledCity);
+    final minchaTachanun = isTachanunRecitedMincha(jCal, isWalledCity: isWalledCity);
     if (!shacharitTachanun) {
       reminders.add('אין אומרים תחנון');
     } else if (!minchaTachanun) {

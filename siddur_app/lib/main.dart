@@ -1919,9 +1919,23 @@ class _SiddurHomePageState extends State<SiddurHomePage> with WidgetsBindingObse
 
                   if (mode == 'hebrew_bday') {
                     final age = int.tryParse(valueController.text.trim()) ?? 0;
-                    final currentHebYear = (JewishCalendar.fromDateTime(testDate ?? DateTime.now())
-                          ..inIsrael = isInIsrael)
-                        .getJewishYear();
+                    final cal = JewishCalendar.fromDateTime(testDate ?? DateTime.now())
+                      ..inIsrael = isInIsrael;
+                    final currentHebYear = cal.getJewishYear();
+                    final curMonth = cal.getJewishMonth();
+                    final curDay = cal.getJewishDayOfMonth();
+                    int civil(int m) => m >= JewishDate.TISHREI ? m - JewishDate.TISHREI : m + 6;
+                    final effCurM = (!cal.isJewishLeapYear() && curMonth == JewishDate.ADAR_II)
+                        ? JewishDate.ADAR
+                        : curMonth;
+                    final effBM = (!cal.isJewishLeapYear() && selectedHebMonth == JewishDate.ADAR_II)
+                        ? JewishDate.ADAR
+                        : (cal.isJewishLeapYear() && selectedHebMonth == JewishDate.ADAR
+                            ? JewishDate.ADAR_II
+                            : selectedHebMonth);
+                    final beforeBday = civil(effCurM) < civil(effBM) ||
+                        (civil(effCurM) == civil(effBM) && curDay < selectedHebDay);
+                    final computedBirthYear = currentHebYear - age.clamp(0, 149) - (beforeBday ? 1 : 0);
                     item = PersonalChapterItem(
                       id: id,
                       name: name,
@@ -1929,6 +1943,7 @@ class _SiddurHomePageState extends State<SiddurHomePage> with WidgetsBindingObse
                       hebrewBirthMonth: selectedHebMonth,
                       fixedAge: age.clamp(0, 149),
                       referenceHebrewYear: currentHebYear,
+                      birthHebrewYear: computedBirthYear,
                     );
                   } else if (mode == 'gregorian_bday' && selectedBirthDate != null) {
                     item = PersonalChapterItem(id: id, name: name, birthDate: selectedBirthDate);

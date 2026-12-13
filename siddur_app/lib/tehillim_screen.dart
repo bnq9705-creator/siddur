@@ -373,10 +373,19 @@ class _TehillimScreenState extends State<TehillimScreen> {
     switch (_currentMode) {
       case TehillimMode.monthly:
         final hebDay = ChabadDates.formatDayOfMonthHeb(_selectedMonthDay);
-        final chList = dayToChaptersMap[_selectedMonthDay];
-        final rangeText = (chList != null && chList.isNotEmpty)
-            ? 'פרקים ${tehillimChaptersMap[chList.first]?.hebrewNumber ?? chList.first}–${tehillimChaptersMap[chList.last]?.hebrewNumber ?? chList.last}'
-            : '';
+        final chList = List<int>.from(dayToChaptersMap[_selectedMonthDay] ?? const []);
+        final combine30 = _selectedMonthDay == 29 &&
+            _jCal.getJewishDayOfMonth() == 29 &&
+            _jCal.getDaysInJewishMonth() == 29;
+        if (combine30) {
+          chList.addAll(dayToChaptersMap[30] ?? const []);
+        }
+        String rangeText = '';
+        if (chList.isNotEmpty) {
+          final firstHeb = tehillimChaptersMap[chList.first]?.hebrewNumber ?? '${chList.first}';
+          final lastHeb = tehillimChaptersMap[chList.last]?.hebrewNumber ?? '${chList.last}';
+          rangeText = chList.first == chList.last ? 'פרק $firstHeb' : 'פרקים $firstHeb–$lastHeb';
+        }
         return 'חודשי • יום $hebDay${rangeText.isNotEmpty ? ' ($rangeText)' : ''}';
       case TehillimMode.weekly:
         const days = ['', 'ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
