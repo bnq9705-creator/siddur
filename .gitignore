@@ -3,7 +3,9 @@ raw_pdfs_backup/
 siddur_compressed_source.pdf
 siddur.pdf
 .DS_Store
+# Build outputs
 build/
+*.aab
 
 # Secrets & Signing
 *.jks
