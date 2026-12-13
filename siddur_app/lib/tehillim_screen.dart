@@ -978,7 +978,7 @@ class _TehillimScreenState extends State<TehillimScreen> {
     final pageNum = (_playlistPages.isNotEmpty && idx < _playlistPages.length) ? _playlistPages[idx] : 0;
     final contactEmail = PdfManager.config.dedication.contactEmail.isNotEmpty
         ? PdfManager.config.dedication.contactEmail
-        : 'kokiyechi@gmail.com';
+        : 'siddurth770@gmail.com';
 
     showDialog(
       context: context,

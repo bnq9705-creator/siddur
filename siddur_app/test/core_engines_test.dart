@@ -386,7 +386,7 @@ void main() {
           'subtitle': 'י״ט טבת תשפ״ז',
         },
         'dedication': {
-          'contact_email': 'kokiyechi@gmail.com',
+          'contact_email': 'siddurth770@gmail.com',
         },
         'tzedakah': {
           'enabled': true,
@@ -394,7 +394,7 @@ void main() {
         },
       });
       expect(cfg.weddingBanner.title, contains('נמירובסקי'));
-      expect(cfg.dedication.contactEmail, 'kokiyechi@gmail.com');
+      expect(cfg.dedication.contactEmail, 'siddurth770@gmail.com');
       expect(cfg.tzedakah.donateUrl, 'https://example.org/tzedakah');
     });
 

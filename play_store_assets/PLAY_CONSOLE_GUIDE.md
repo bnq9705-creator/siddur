@@ -50,7 +50,7 @@
 
 * **Default language:** `Hebrew (he-IL)`
 * **Category (קטגוריה):** `Books & Reference` (ספרים ומקורות עזר) או `Lifestyle`
-* **Email:** `kokiyechi@gmail.com`
+* **Email:** `siddurth770@gmail.com` (גם חשבון ההעלאה ל-Google Play Console)
 
 ---
 
@@ -64,7 +64,7 @@
 6. **Data safety (בטיחות מידע):**
    * Does your app collect or share any of the required user data types? -> **Yes** (עקב שימוש במיקום וב-Firebase Analytics).
    * Is all of the user data collected by your app encrypted in transit? -> **Yes**.
-   * Do you provide a way for users to request that their data is deleted? -> **Yes** (לשלוח מייל ל-`kokiyechi@gmail.com`, או דרך קישור מדיניות הפרטיות).
+   * Do you provide a way for users to request that their data is deleted? -> **Yes** (לשלוח מייל ל-`siddurth770@gmail.com`, או דרך קישור מדיניות הפרטיות).
    * סוגי מידע לסמן כ-**Collected** (לא Shared):
      * `Location -> Approximate location` ו-`Precise location` (`Collected` = Yes, `Optional` = Yes, `Purpose` = App functionality — זמני היום ומצפן).
      * `Personal info -> Email address` / `User IDs` (`Optional` — רק למי שבוחר להתחבר).

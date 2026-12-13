@@ -52,7 +52,7 @@ class DedicationConfig {
     this.subtitle = 'לעילוי נשמת, לרפואה שלימה, להצלחה או להוספת הקדשות',
     this.body =
         'ניתן להקדיש דפים מהסידור, פרקי תהילים או שיעורי תניא לעילוי נשמת יקיריכם, לרפואה שלימה או להצלחה.',
-    this.contactEmail = 'kokiyechi@gmail.com',
+    this.contactEmail = 'siddurth770@gmail.com',
     this.emailSubject = 'הקדשה או פנייה - סידור תהלת ה׳',
     this.whatsappUrl = '',
   });
@@ -65,7 +65,7 @@ class DedicationConfig {
       subtitle: json['subtitle'] as String? ?? 'לעילוי נשמת, לרפואה שלימה, להצלחה או להוספת הקדשות',
       body: json['body'] as String? ??
           'ניתן להקדיש דפים מהסידור, פרקי תהילים או שיעורי תניא לעילוי נשמת יקיריכם, לרפואה שלימה או להצלחה.',
-      contactEmail: json['contact_email'] as String? ?? 'kokiyechi@gmail.com',
+      contactEmail: json['contact_email'] as String? ?? 'siddurth770@gmail.com',
       emailSubject: json['email_subject'] as String? ?? 'הקדשה או פנייה - סידור תהלת ה׳',
       whatsappUrl: json['whatsapp_url'] as String? ?? '',
     );
