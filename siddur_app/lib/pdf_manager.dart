@@ -17,22 +17,22 @@ class WeddingBannerConfig {
 
   const WeddingBannerConfig({
     this.enabled = true,
-    this.badge = 'תשורה לכבוד החתונה',
-    this.title = 'מנחם מענדל ורבקה נמירובסקי',
-    this.subtitle = 'י״ט טבת תשפ״ז • בניין עדי עד!',
+    this.badge = 'להצלחת כלל ישראל',
+    this.title = 'לזכות צמח דוד עבדך',
+    this.subtitle = 'יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד',
     this.details =
-        'סידור זה מוגש כתשורה באהבה ובהוקרה לכלל האורחים והמשפחה לכבוד נישואי מנחם מענדל ורבקה שיחיו.\n\nלעילוי נשמת יקירינו ולהצלחת כלל ישראל.',
+        'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לזכות כלל ישראל, לרפואה שלימה ולהצלחה מרובה בגשמיות וברוחניות.',
   });
 
   factory WeddingBannerConfig.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const WeddingBannerConfig();
     return WeddingBannerConfig(
       enabled: json['enabled'] as bool? ?? true,
-      badge: json['badge'] as String? ?? 'תשורה לכבוד החתונה',
-      title: json['title'] as String? ?? 'מנחם מענדל ורבקה נמירובסקי',
-      subtitle: json['subtitle'] as String? ?? 'י״ט טבת תשפ״ז • בניין עדי עד!',
+      badge: json['badge'] as String? ?? 'להצלחת כלל ישראל',
+      title: json['title'] as String? ?? 'לזכות צמח דוד עבדך',
+      subtitle: json['subtitle'] as String? ?? 'יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד',
       details: json['details'] as String? ??
-          'סידור זה מוגש כתשורה באהבה ובהוקרה לכלל האורחים והמשפחה לכבוד נישואי מנחם מענדל ורבקה שיחיו.',
+          'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לזכות כלל ישראל, לרפואה שלימה ולהצלחה מרובה בגשמיות וברוחניות.',
     );
   }
 }

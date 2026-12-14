@@ -11,7 +11,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('סידור תהלת ה׳'), findsOneWidget);
-    expect(find.text('מנחם מענדל ורבקה נמירובסקי'), findsOneWidget);
+    expect(find.text('לזכות צמח דוד עבדך'), findsOneWidget);
     expect(find.text('שחרית'), findsOneWidget);
     expect(find.text('מנחה'), findsOneWidget);
     expect(find.text('ערבית'), findsOneWidget);
