@@ -17,22 +17,22 @@ class WeddingBannerConfig {
 
   const WeddingBannerConfig({
     this.enabled = true,
-    this.badge = 'להצלחת כלל ישראל',
-    this.title = 'לזכות צמח דוד עבדך',
+    this.badge = 'ה׳ טבת • שנת הארבעים',
+    this.title = 'לכבוד 40 שנה ה׳ טבת דידן נצח',
     this.subtitle = 'יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד',
     this.details =
-        'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לזכות כלל ישראל, לרפואה שלימה ולהצלחה מרובה בגשמיות וברוחניות.',
+        'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לכבוד 40 שנה לה׳ טבת דידן נצח, להצלחת כלל ישראל ולזירוז התגלות משיח צדקנו.',
   });
 
   factory WeddingBannerConfig.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const WeddingBannerConfig();
     return WeddingBannerConfig(
       enabled: json['enabled'] as bool? ?? true,
-      badge: json['badge'] as String? ?? 'להצלחת כלל ישראל',
-      title: json['title'] as String? ?? 'לזכות צמח דוד עבדך',
+      badge: json['badge'] as String? ?? 'ה׳ טבת • שנת הארבעים',
+      title: json['title'] as String? ?? 'לכבוד 40 שנה ה׳ טבת דידן נצח',
       subtitle: json['subtitle'] as String? ?? 'יחי אדוננו מורנו ורבינו מלך המשיח לעולם ועד',
       details: json['details'] as String? ??
-          'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לזכות כלל ישראל, לרפואה שלימה ולהצלחה מרובה בגשמיות וברוחניות.',
+          'סידור תהלת ה׳ בנוסח האר״י ז״ל — מוגש לכבוד 40 שנה לה׳ טבת דידן נצח, להצלחת כלל ישראל ולזירוז התגלות משיח צדקנו.',
     );
   }
 }
